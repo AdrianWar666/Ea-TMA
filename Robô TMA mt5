@@ -1,0 +1,3055 @@
+//+------------------------------------------------------------------+
+//|                                           TMA_Swing_Trading.mq5 |
+//|                         Copyright PrimeBot 2025                  |
+//|                         https://www.primebotportfolio.com.br/    |
+//+------------------------------------------------------------------+
+#property copyright "Copyright PrimeBot 2025"
+#property link      "https://www.primebotportfolio.com.br/"
+#property version   "1.07"
+#property description "TMA Swing Trading EA - WIN$N e WN$ Auto-Detection"
+
+#include <Trade\Trade.mqh>
+#include <Trade\PositionInfo.mqh>
+#include <Trade\OrderInfo.mqh>
+
+//--- Sistema de Licença
+string licenseAccount = "0";                    // "0" = Liberado para qualquer conta
+datetime licenseExpiration = D'2025.09.10 19:59:59';  // Data de expiração
+
+//--- Enums
+enum ENUM_YES_NO {
+   ENUM_NO  = 0,  // Não
+   ENUM_YES = 1   // Sim
+};
+
+// Estado do preço em relação ao TMA para nova lógica
+enum PRICE_STATE {
+   STATE_UNKNOWN,
+   STATE_ABOVE_TMA,    // Acima das bandas superiores
+   STATE_INSIDE_TMA,   // Dentro das bandas
+   STATE_BELOW_TMA,    // Abaixo das bandas inferiores
+   STATE_CROSSED_CENTER // Passou pela linha central
+};
+
+//--- Input Parameters
+input group "=== CONFIGURAÇÕES GERAIS ==="
+input int          InpMagicNumber         = 123456;    // Magic Number
+
+input group "=== CONFIGURAÇÕES TMA 1 ==="
+input ENUM_YES_NO  InpTMA1_Enable        = ENUM_YES;    // TMA 1 - Habilitar
+input ENUM_TIMEFRAMES InpTMA1_Timeframe  = PERIOD_CURRENT; // TMA 1 - Timeframe
+input uint         InpTMA1_PeriodTMA      = 40;         // TMA 1 - Período TMA
+input uint         InpTMA1_PeriodATR      = 100;        // TMA 1 - Período ATR
+input double       InpTMA1_MultiplierATR  = 6.0;        // TMA 1 - Multiplicador ATR
+input double       InpTMA1_Threshold      = 0.5;        // TMA 1 - Threshold Tendência
+input ENUM_YES_NO  InpTMA1_Redraw         = ENUM_NO;     // TMA 1 - Redesenhar
+input color        InpTMA1_ColorUp        = C'144,238,144'; // TMA 1 - Cor Alta
+input color        InpTMA1_ColorDown      = C'255,182,193'; // TMA 1 - Cor Baixa
+input color        InpTMA1_ColorNeutral   = C'105,105,105'; // TMA 1 - Cor Neutro
+input color        InpTMA1_ColorBands     = C'169,169,169'; // TMA 1 - Cor Bandas
+
+input group "=== CONFIGURAÇÕES TMA 2 ==="
+input ENUM_YES_NO  InpTMA2_Enable        = ENUM_YES;    // TMA 2 - Habilitar
+input ENUM_TIMEFRAMES InpTMA2_Timeframe  = PERIOD_CURRENT; // TMA 2 - Timeframe
+input uint         InpTMA2_PeriodTMA      = 80;         // TMA 2 - Período TMA
+input uint         InpTMA2_PeriodATR      = 100;        // TMA 2 - Período ATR
+input double       InpTMA2_MultiplierATR  = 6.0;        // TMA 2 - Multiplicador ATR
+input double       InpTMA2_Threshold      = 0.7;        // TMA 2 - Threshold Tendência
+input ENUM_YES_NO  InpTMA2_Redraw         = ENUM_NO;     // TMA 2 - Redesenhar
+input color        InpTMA2_ColorUp        = C'50,205,50'; // TMA 2 - Cor Alta
+input color        InpTMA2_ColorDown      = C'255,99,71'; // TMA 2 - Cor Baixa
+input color        InpTMA2_ColorNeutral   = C'128,128,128'; // TMA 2 - Cor Neutro
+input color        InpTMA2_ColorBands     = C'192,192,192'; // TMA 2 - Cor Bandas
+
+input group "=== CONFIGURAÇÕES TMA 3 ==="
+input ENUM_YES_NO  InpTMA3_Enable        = ENUM_NO;     // TMA 3 - Habilitar
+input ENUM_TIMEFRAMES InpTMA3_Timeframe  = PERIOD_CURRENT; // TMA 3 - Timeframe
+input uint         InpTMA3_PeriodTMA      = 55;         // TMA 3 - Período TMA
+input uint         InpTMA3_PeriodATR      = 100;        // TMA 3 - Período ATR
+input double       InpTMA3_MultiplierATR  = 2.0;        // TMA 3 - Multiplicador ATR
+input double       InpTMA3_Threshold      = 0.5;        // TMA 3 - Threshold Tendência
+input ENUM_YES_NO  InpTMA3_Redraw         = ENUM_NO;     // TMA 3 - Redesenhar
+input color        InpTMA3_ColorUp        = C'0,255,127'; // TMA 3 - Cor Alta
+input color        InpTMA3_ColorDown      = C'255,69,0'; // TMA 3 - Cor Baixa
+input color        InpTMA3_ColorNeutral   = C'169,169,169'; // TMA 3 - Cor Neutro
+input color        InpTMA3_ColorBands     = C'211,211,211'; // TMA 3 - Cor Bandas
+
+input group "=== CONFIGURAÇÕES TMA 4 ==="
+input ENUM_YES_NO  InpTMA4_Enable        = ENUM_NO;     // TMA 4 - Habilitar
+input ENUM_TIMEFRAMES InpTMA4_Timeframe  = PERIOD_CURRENT; // TMA 4 - Timeframe
+input uint         InpTMA4_PeriodTMA      = 89;         // TMA 4 - Período TMA
+input uint         InpTMA4_PeriodATR      = 150;        // TMA 4 - Período ATR
+input double       InpTMA4_MultiplierATR  = 2.5;        // TMA 4 - Multiplicador ATR
+input double       InpTMA4_Threshold      = 0.6;        // TMA 4 - Threshold Tendência
+input ENUM_YES_NO  InpTMA4_Redraw         = ENUM_NO;     // TMA 4 - Redesenhar
+input color        InpTMA4_ColorUp        = C'34,139,34'; // TMA 4 - Cor Alta
+input color        InpTMA4_ColorDown      = C'178,34,34'; // TMA 4 - Cor Baixa
+input color        InpTMA4_ColorNeutral   = C'105,105,105'; // TMA 4 - Cor Neutro
+input color        InpTMA4_ColorBands     = C'169,169,169'; // TMA 4 - Cor Bandas
+
+input group "=== CONFIGURAÇÕES TMA 5 ==="
+input ENUM_YES_NO  InpTMA5_Enable        = ENUM_NO;     // TMA 5 - Habilitar
+input ENUM_TIMEFRAMES InpTMA5_Timeframe  = PERIOD_CURRENT; // TMA 5 - Timeframe
+input uint         InpTMA5_PeriodTMA      = 144;        // TMA 5 - Período TMA
+input uint         InpTMA5_PeriodATR      = 200;        // TMA 5 - Período ATR
+input double       InpTMA5_MultiplierATR  = 3.0;        // TMA 5 - Multiplicador ATR
+input double       InpTMA5_Threshold      = 0.7;        // TMA 5 - Threshold Tendência
+input ENUM_YES_NO  InpTMA5_Redraw         = ENUM_NO;     // TMA 5 - Redesenhar
+input color        InpTMA5_ColorUp        = C'0,100,0'; // TMA 5 - Cor Alta
+input color        InpTMA5_ColorDown      = C'139,0,0'; // TMA 5 - Cor Baixa
+input color        InpTMA5_ColorNeutral   = C'128,128,128'; // TMA 5 - Cor Neutro
+input color        InpTMA5_ColorBands     = C'192,192,192'; // TMA 5 - Cor Bandas
+
+input group "=== CONFIGURAÇÕES DE TRADE ==="
+input double       InpLotSize            = 0.10;       // Tamanho do Lote
+input int          InpStopLoss           = 250;        // Stop Loss (pontos)
+input int          InpTakeProfit         = 500;        // Take Profit (pontos)
+input ENUM_YES_NO  InpExitAtCenter       = ENUM_NO;     // Sair na Linha Central
+input ENUM_YES_NO  InpExitAtOpposite     = ENUM_NO;     // Sair na Banda Contrária
+
+input group "=== FILTROS DE SPREAD ==="
+input double       InpMaxSpread          = 0;          // Spread Máximo (0=Desabilitado)
+input int          InpMaxSlippage        = 0;          // Slippage Máximo (0=Desabilitado)
+
+input group "=== GERENCIAMENTO DE RISCO ==="
+input int          InpMaxTradesPerDay    = 0;          // Máximo de Trades por Dia (0=Ilimitado)
+input double       InpDailyProfitTarget  = 0.0;        // Meta Diária ($ - 0=Desabilitado)
+input double       InpDailyLossLimit     = 0.0;        // Stop Diário ($ - 0=Desabilitado)
+
+input group "=== HORÁRIOS DE NEGOCIAÇÃO ==="
+input string       InpStartTime          = "";         // Horário Início (HH:MM)
+input string       InpEndTime            = "";         // Horário Fim (HH:MM)
+input string       InpCloseTime          = "";         // Horário Fechamento (HH:MM)
+
+input group "=== DIAS DE OPERAÇÃO ==="
+input ENUM_YES_NO  InpTradeSunday        = ENUM_YES;    // Operar Domingo
+input ENUM_YES_NO  InpTradeMonday        = ENUM_YES;    // Operar Segunda
+input ENUM_YES_NO  InpTradeTuesday       = ENUM_YES;    // Operar Terça
+input ENUM_YES_NO  InpTradeWednesday     = ENUM_YES;    // Operar Quarta
+input ENUM_YES_NO  InpTradeThursday      = ENUM_YES;    // Operar Quinta
+input ENUM_YES_NO  InpTradeFriday        = ENUM_YES;    // Operar Sexta
+input ENUM_YES_NO  InpTradeSaturday      = ENUM_YES;    // Operar Sábado
+
+input group "=== CONFIGURAÇÕES VISUAIS ==="
+input int          InpBarsToDrawTMA      = 250;        // Barras TMA no Gráfico (Otimizado)
+
+//--- Global Variables
+CTrade trade;
+CPositionInfo position;
+COrderInfo order;
+
+//--- Magic Number do EA (usará o input)
+int EA_MAGIC_NUMBER;
+
+// TMA Indicator Variables - 5 TMAs
+double tma1_line[], tma1_top[], tma1_bottom[], tma1_colors[];
+double tma2_line[], tma2_top[], tma2_bottom[], tma2_colors[];
+double tma3_line[], tma3_top[], tma3_bottom[], tma3_colors[];
+double tma4_line[], tma4_top[], tma4_bottom[], tma4_colors[];
+double tma5_line[], tma5_top[], tma5_bottom[], tma5_colors[];
+double atr1_buffer[], atr2_buffer[], atr3_buffer[], atr4_buffer[], atr5_buffer[];
+
+// TMA Parameters - 5 TMAs
+int period_tma1, period_atr1, period_max1;
+int period_tma2, period_atr2, period_max2;
+int period_tma3, period_atr3, period_max3;
+int period_tma4, period_atr4, period_max4;
+int period_tma5, period_atr5, period_max5;
+double multiplier1, threshold1;
+double multiplier2, threshold2;
+double multiplier3, threshold3;
+double multiplier4, threshold4;
+double multiplier5, threshold5;
+bool tma1_enabled, tma2_enabled, tma3_enabled, tma4_enabled, tma5_enabled;
+ENUM_TIMEFRAMES timeframe1, timeframe2, timeframe3, timeframe4, timeframe5;
+
+// Statistics - SIMPLES
+double monthly_profit = 0.0;
+double total_profit = 0.0;
+int total_trades = 0;
+int monthly_trades = 0;
+
+// Control variables
+datetime last_trade_time = 0;
+int current_day_trades = 0;
+datetime current_day = 0;
+double point_value;
+
+// VARIÁVEIS DE MERCADO USANDO DETECÇÃO NATIVA MT5
+string market_type = "";
+bool is_forex = false;
+bool is_futures = false;
+bool is_stocks = false;
+
+double lot_size_adjusted = 0.1;
+
+// Visual control variables - SIMPLIFICADOS
+datetime last_bar_time = 0;
+bool visual_objects_created = false;
+int last_bars_count = 0;
+int bars_to_draw_tma = 250;
+bool tma_calculation_ready = false;
+
+// Estado do preço em relação ao TMA - SIMPLIFICADO
+PRICE_STATE current_price_state = STATE_UNKNOWN;
+PRICE_STATE previous_price_state = STATE_UNKNOWN;
+
+// Persistent statistics
+double account_start_balance = 0;
+datetime ea_start_time = 0;
+
+// Controle de logs para mercado fechado
+bool market_closed_logged = false;
+datetime last_market_check = 0;
+bool last_market_status = true;
+
+// Variáveis para Strategy Tester
+bool is_strategy_tester = false;
+
+// Controle de botões do painel
+bool ea_enabled = true;  // EA ligado/desligado
+bool button_objects_created = false;
+
+// Controle para linhas SL/TP - OTIMIZADO PARA EVITAR RECRIAR CONSTANTEMENTE
+ulong current_position_ticket = 0;
+bool lines_created_for_ticket = false;
+datetime last_lines_update = 0;
+
+// Status de spread e notificações visuais
+string spread_status_message = "";
+datetime last_spread_alert = 0;
+
+// Sistema de alertas de cancelamento
+string last_cancel_reason = "";
+datetime last_cancel_time = 0;
+
+// VARIÁVEIS PARA ÚLTIMA SAÍDA
+string last_exit_reason = "";    
+datetime last_exit_time = 0;     
+
+// V1.07: Sistema inteligente de detecção WIN/WN
+double auto_tick_size = 0.0;     // Tick size detectado automaticamente
+double point_multiplier = 1.0;   // Multiplicador para conversão
+string point_type = "points";    // Tipo de pontos do ativo
+bool is_win_adjusted = false;    // Se é WIN com ajuste (WN$)
+
+// Sistema de reset individual para cada TMA
+bool tma1_can_buy = true;   // TMA1 pode dar sinal de compra
+bool tma1_can_sell = true;  // TMA1 pode dar sinal de venda
+bool tma2_can_buy = true;   // TMA2 pode dar sinal de compra
+bool tma2_can_sell = true;  // TMA2 pode dar sinal de venda
+bool tma3_can_buy = true;   // TMA3 pode dar sinal de compra
+bool tma3_can_sell = true;  // TMA3 pode dar sinal de venda
+bool tma4_can_buy = true;   // TMA4 pode dar sinal de compra
+bool tma4_can_sell = true;  // TMA4 pode dar sinal de venda
+bool tma5_can_buy = true;   // TMA5 pode dar sinal de compra
+bool tma5_can_sell = true;  // TMA5 pode dar sinal de venda
+
+//+------------------------------------------------------------------+
+//| Registrar motivo de cancelamento                                |
+//+------------------------------------------------------------------+
+void RegisterCancelReason(string reason) {
+   last_cancel_reason = reason;
+   last_cancel_time = TimeCurrent();
+   Print("ENTRADA CANCELADA: ", reason);
+}
+
+//+------------------------------------------------------------------+
+//| V1.07: Detectar tick size com suporte WIN@ e WN$               |
+//+------------------------------------------------------------------+
+void DetectTickSize() {
+   // Obtém o tick size oficial do símbolo
+   auto_tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   
+   Print("=== DETECÇÃO AUTOMÁTICA DE TICK SIZE v1.07 ===");
+   Print("Símbolo: ", _Symbol);
+   Print("Tick Size Reportado: ", auto_tick_size);
+   
+   // Converter símbolo para maiúsculas
+   string symbol_upper = _Symbol;
+   StringToUpper(symbol_upper);
+   
+   bool is_win_variant = false;
+   bool is_wdo_variant = false;
+   bool is_ind_variant = false;
+   
+   // Detectar variações do WIN (WIN$N, WN$, WIN@, WING, WINZ, etc)
+   if(StringFind(symbol_upper, "WIN") >= 0 || 
+      StringFind(symbol_upper, "WN") >= 0) {
+      is_win_variant = true;
+   }
+   
+   // Detectar variações do WDO/DOL
+   if(StringFind(symbol_upper, "WDO") >= 0 || 
+      StringFind(symbol_upper, "DOL") >= 0 ||
+      StringFind(symbol_upper, "WD") >= 0) {
+      is_wdo_variant = true;
+   }
+   
+   // Detectar IND
+   if(StringFind(symbol_upper, "IND") >= 0) {
+      is_ind_variant = true;
+   }
+   
+   // CORREÇÃO ESPECÍFICA PARA ATIVOS B3
+   if(is_win_variant) {
+      // Detectar se é WIN ajustado (WN$) ou padrão (WIN$N)
+      if(StringFind(_Symbol, "WN$") >= 0 || StringFind(_Symbol, "WN@") >= 0) {
+         // WN$ (ajustado) usa tick 1.0
+         auto_tick_size = 1.0;
+         is_win_adjusted = true;
+         Print("WN$ (WIN AJUSTADO) detectado - Usando tick size = 1.0");
+      } else {
+         // WIN padrão usa tick 5.0
+         auto_tick_size = 5.0;
+         is_win_adjusted = false;
+         Print("WIN PADRÃO detectado - Usando tick size = 5.0");
+      }
+      
+      // Validação com preço atual
+      double current_price = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+      if(current_price > 0) {
+         double remainder = MathMod(current_price, auto_tick_size);
+         if(remainder > 0.01 && remainder < (auto_tick_size - 0.01)) {
+            Print("AVISO: Preço atual ", current_price, " não está no grid correto!");
+            Print("Remainder: ", remainder);
+            
+            // Auto-correção baseada no preço
+            if(is_win_variant && !is_win_adjusted) {
+               // Se detectou WIN mas preço não é múltiplo de 5, pode ser WN$
+               if(MathMod(current_price, 1.0) < 0.01) {
+                  auto_tick_size = 1.0;
+                  is_win_adjusted = true;
+                  Print("AUTO-CORREÇÃO: Mudando para tick size = 1.0");
+               }
+            }
+         }
+      }
+   }
+   else if(is_wdo_variant) {
+      // WDO@ deve andar de 0.5 em 0.5
+      auto_tick_size = 0.5;
+      Print("WDO@/DOL@ detectado - Usando tick size = 0.5");
+   }
+   else if(is_ind_variant) {
+      // IND@ geralmente anda de 5 em 5
+      auto_tick_size = 5.0;
+      Print("IND@ detectado - Usando tick size = 5.0");
+   }
+   
+   // Se tick size ainda for 0 ou inválido, usar _Point como fallback
+   if(auto_tick_size <= 0) {
+      auto_tick_size = _Point;
+      Print("AVISO: Tick size inválido. Usando _Point: ", auto_tick_size);
+   }
+   
+   Print("Tick Size Final: ", auto_tick_size);
+   Print("WIN Ajustado (WN$): ", is_win_adjusted ? "SIM" : "NÃO");
+   
+   // Teste de normalização
+   double test_prices[] = {123456.0, 123455.0, 123451.0, 123450.0};
+   Print("=== TESTE DE NORMALIZAÇÃO ===");
+   for(int i = 0; i < ArraySize(test_prices); i++) {
+      double normalized = NormalizePrice(test_prices[i]);
+      Print("Teste: ", test_prices[i], " -> ", normalized);
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Detectar tipo de mercado usando funções nativas MT5             |
+//+------------------------------------------------------------------+
+void DetectMarketType() {
+   long calc_mode = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_CALC_MODE);
+   
+   Print("=== DETECÇÃO NATIVA MT5 ===");
+   Print("Símbolo: ", _Symbol);
+   Print("SYMBOL_TRADE_CALC_MODE: ", calc_mode);
+   
+   switch(calc_mode) {
+      case SYMBOL_CALC_MODE_FOREX:
+         market_type = "FOREX";
+         is_forex = true;
+         is_futures = false;
+         is_stocks = false;
+         break;
+         
+      case SYMBOL_CALC_MODE_EXCH_FUTURES:
+         market_type = "FUTURES";
+         is_forex = false;
+         is_futures = true;
+         is_stocks = false;
+         break;
+         
+      case SYMBOL_CALC_MODE_EXCH_STOCKS:
+         market_type = "STOCKS";
+         is_forex = false;
+         is_futures = false;
+         is_stocks = true;
+         break;
+         
+      case SYMBOL_CALC_MODE_EXCH_BONDS:
+         market_type = "BONDS";
+         is_forex = false;
+         is_futures = false;
+         is_stocks = false;
+         break;
+         
+      default:
+         market_type = "OUTROS";
+         is_forex = false;
+         is_futures = false;
+         is_stocks = false;
+         break;
+   }
+   
+   Print("Tipo detectado: ", market_type);
+   Print("is_forex: ", is_forex);
+   Print("is_futures: ", is_futures);
+   Print("is_stocks: ", is_stocks);
+}
+
+//+------------------------------------------------------------------+
+//| Inicializar sistema de pontos                                   |
+//+------------------------------------------------------------------+
+void InitializePointSystem() {
+   string symbol = _Symbol;
+   int digits = _Digits;
+   
+   // Detectar tipo de ativo e ajustar multiplicador
+   if(is_forex) {
+      // Forex: 500 pontos input = 50 pips reais para 5 dígitos
+      if(digits == 5 || digits == 3) {
+         point_multiplier = 0.1;  // Converter input para pips reais (500 pts → 50 pips)
+         point_type = "pips";
+      } else {
+         point_multiplier = 1.0;   // 4 dígitos: input já está em pips
+         point_type = "pips";
+      }
+      Print("FOREX detectado: ", symbol, " | Dígitos: ", digits, " | Multiplicador: ", point_multiplier);
+   }
+   else if(is_futures) {
+      // Futuros B3 usam pontos diretos
+      point_multiplier = 1.0;
+      point_type = "pts";
+      
+      // XAUUSD específico (pode precisar ajuste)
+      if(StringFind(symbol, "XAU") >= 0 || StringFind(symbol, "GOLD") >= 0) {
+         point_multiplier = 1.0;  // XAUUSD usa pontos diretos
+         point_type = "pts";
+      }
+   }
+   else if(is_stocks) {
+      // Ações usam ticks
+      point_multiplier = 1.0;
+      point_type = "ticks";
+   }
+   
+   Print("Sistema de pontos: ", point_type, " | Multiplicador: ", point_multiplier);
+   Print("Stop Loss será: ", InpStopLoss * point_multiplier, " ", point_type);
+   Print("Take Profit será: ", InpTakeProfit * point_multiplier, " ", point_type);
+}
+
+//+------------------------------------------------------------------+
+//| V1.07: Validar se preço está no grid correto                   |
+//+------------------------------------------------------------------+
+bool ValidatePrice(double price, string context = "") {
+   if(auto_tick_size <= 0) return true;
+   
+   double remainder = MathMod(price, auto_tick_size);
+   
+   if(remainder > 0.01 && remainder < (auto_tick_size - 0.01)) {
+      Print("ERRO: Preço inválido ", context, ": ", price);
+      Print("Não é múltiplo de ", auto_tick_size);
+      Print("Remainder: ", remainder);
+      return false;
+   }
+   
+   return true;
+}
+
+//+------------------------------------------------------------------+
+//| Expert initialization function                                   |
+//+------------------------------------------------------------------+
+int OnInit() {
+   // Inicializar Magic Number do input
+   EA_MAGIC_NUMBER = InpMagicNumber;
+   
+   // Detectar Strategy Tester
+   is_strategy_tester = (bool)MQLInfoInteger(MQL_TESTER);
+   
+   // Verificar licença
+   if(!CheckLicense()) {
+      Print("LICENÇA INVÁLIDA - EA bloqueado!");
+      Alert("Licença expirada ou conta não autorizada!");
+      return INIT_FAILED;
+   }
+   
+   // DETECÇÃO NATIVA DO TIPO DE MERCADO
+   DetectMarketType();
+   
+   // V1.07: Detectar tick size automaticamente
+   DetectTickSize();
+   
+   // Inicializar sistema de pontos
+   InitializePointSystem();
+   
+   // Validar configuração após detecção
+   double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
+   
+   Print("=== VALIDAÇÃO DE PREÇOS ===");
+   Print("BID atual: ", bid);
+   Print("ASK atual: ", ask);
+   
+   if(!ValidatePrice(bid, "BID") || !ValidatePrice(ask, "ASK")) {
+      Print("AVISO: Preços atuais não estão no grid correto!");
+   }
+   
+   // Teste de SL/TP
+   double test_sl = CalculateStopLoss(POSITION_TYPE_BUY, bid);
+   double test_tp = CalculateTakeProfit(POSITION_TYPE_BUY, bid);
+   
+   Print("Teste SL: ", test_sl, " - Válido: ", ValidatePrice(test_sl, "SL"));
+   Print("Teste TP: ", test_tp, " - Válido: ", ValidatePrice(test_tp, "TP"));
+   
+   // Calcular valor do ponto usando informações nativas
+   point_value = SymbolInfoDouble(_Symbol, SYMBOL_POINT);
+   double tick_value = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_VALUE);
+   double tick_size = SymbolInfoDouble(_Symbol, SYMBOL_TRADE_TICK_SIZE);
+   
+   if(is_forex) {
+      if(tick_size != 0) {
+         point_value = tick_value * point_value / tick_size;
+      }
+   } else {
+      if(tick_value > 0) {
+         point_value = tick_value;
+      } else {
+         point_value = (tick_size > 0) ? tick_size : 0.01;
+      }
+   }
+   
+   Print("Point value calculado: ", point_value);
+   
+   // Configurar parâmetros visuais
+   bars_to_draw_tma = (InpBarsToDrawTMA < 10) ? 10 : InpBarsToDrawTMA;
+   
+   // Ajustar lote para o mínimo do símbolo
+   double min_lot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MIN);
+   double max_lot = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_MAX);
+   double lot_step = SymbolInfoDouble(_Symbol, SYMBOL_VOLUME_STEP);
+   
+   lot_size_adjusted = InpLotSize;
+   if(lot_size_adjusted < min_lot) {
+      lot_size_adjusted = min_lot;
+   } else if(lot_size_adjusted > max_lot) {
+      lot_size_adjusted = max_lot;
+   }
+   
+   if(lot_step > 0) {
+      lot_size_adjusted = MathRound(lot_size_adjusted / lot_step) * lot_step;
+   }
+   
+   // Configurar parâmetros TMA - 5 TMAs
+   tma1_enabled = (InpTMA1_Enable == ENUM_YES);
+   tma2_enabled = (InpTMA2_Enable == ENUM_YES);
+   tma3_enabled = (InpTMA3_Enable == ENUM_YES);
+   tma4_enabled = (InpTMA4_Enable == ENUM_YES);
+   tma5_enabled = (InpTMA5_Enable == ENUM_YES);
+   
+   timeframe1 = InpTMA1_Timeframe;
+   timeframe2 = InpTMA2_Timeframe;
+   timeframe3 = InpTMA3_Timeframe;
+   timeframe4 = InpTMA4_Timeframe;
+   timeframe5 = InpTMA5_Timeframe;
+   
+   if(tma1_enabled) {
+      period_tma1 = (int)(InpTMA1_PeriodTMA < 1 ? 1 : InpTMA1_PeriodTMA);
+      period_atr1 = (int)(InpTMA1_PeriodATR < 1 ? 1 : InpTMA1_PeriodATR);
+      period_max1 = (period_atr1 > period_tma1) ? period_atr1 : period_tma1;
+      multiplier1 = InpTMA1_MultiplierATR;
+      threshold1 = InpTMA1_Threshold;
+   }
+   
+   if(tma2_enabled) {
+      period_tma2 = (int)(InpTMA2_PeriodTMA < 1 ? 1 : InpTMA2_PeriodTMA);
+      period_atr2 = (int)(InpTMA2_PeriodATR < 1 ? 1 : InpTMA2_PeriodATR);
+      period_max2 = (period_atr2 > period_tma2) ? period_atr2 : period_tma2;
+      multiplier2 = InpTMA2_MultiplierATR;
+      threshold2 = InpTMA2_Threshold;
+   }
+   
+   if(tma3_enabled) {
+      period_tma3 = (int)(InpTMA3_PeriodTMA < 1 ? 1 : InpTMA3_PeriodTMA);
+      period_atr3 = (int)(InpTMA3_PeriodATR < 1 ? 1 : InpTMA3_PeriodATR);
+      period_max3 = (period_atr3 > period_tma3) ? period_atr3 : period_tma3;
+      multiplier3 = InpTMA3_MultiplierATR;
+      threshold3 = InpTMA3_Threshold;
+   }
+   
+   if(tma4_enabled) {
+      period_tma4 = (int)(InpTMA4_PeriodTMA < 1 ? 1 : InpTMA4_PeriodTMA);
+      period_atr4 = (int)(InpTMA4_PeriodATR < 1 ? 1 : InpTMA4_PeriodATR);
+      period_max4 = (period_atr4 > period_tma4) ? period_atr4 : period_tma4;
+      multiplier4 = InpTMA4_MultiplierATR;
+      threshold4 = InpTMA4_Threshold;
+   }
+   
+   if(tma5_enabled) {
+      period_tma5 = (int)(InpTMA5_PeriodTMA < 1 ? 1 : InpTMA5_PeriodTMA);
+      period_atr5 = (int)(InpTMA5_PeriodATR < 1 ? 1 : InpTMA5_PeriodATR);
+      period_max5 = (period_atr5 > period_tma5) ? period_atr5 : period_tma5;
+      multiplier5 = InpTMA5_MultiplierATR;
+      threshold5 = InpTMA5_Threshold;
+   }
+   
+   // Verificar se pelo menos um TMA está habilitado
+   if(!tma1_enabled && !tma2_enabled && !tma3_enabled && !tma4_enabled && !tma5_enabled) {
+      Alert("Erro: Pelo menos um TMA deve estar habilitado!");
+      return INIT_FAILED;
+   }
+   
+   // Configurar arrays
+   ConfigureArrays();
+   
+   // Inicializar estatísticas
+   account_start_balance = AccountInfoDouble(ACCOUNT_BALANCE);
+   ea_start_time = TimeCurrent();
+   LoadPersistentStats();
+   
+   // Inicializar dia atual
+   current_day = StringToTime(TimeToString(TimeCurrent(), TIME_DATE));
+   current_day_trades = 0;
+   
+   // Detectar posições existentes
+   CheckExistingPositions();
+   
+   // Criar painel SEMPRE
+   CreatePanel();
+   UpdatePanel();
+   
+   // Configurar trade com magic number E SLIPPAGE (apenas se > 0)
+   trade.SetExpertMagicNumber(EA_MAGIC_NUMBER);
+   if(InpMaxSlippage > 0) {
+      trade.SetDeviationInPoints(InpMaxSlippage);
+   }
+   
+   // Inicialização simplificada dos cálculos
+   int available_bars = Bars(_Symbol, PERIOD_CURRENT);
+   if(available_bars >= 50) {
+      tma_calculation_ready = true;
+      CalculateAllTMA();
+      DrawTMAOnChart();
+   }
+   
+   string enabled_tmas = "";
+   if(tma1_enabled) enabled_tmas += "TMA1 ";
+   if(tma2_enabled) enabled_tmas += "TMA2 ";
+   if(tma3_enabled) enabled_tmas += "TMA3 ";
+   if(tma4_enabled) enabled_tmas += "TMA4 ";
+   if(tma5_enabled) enabled_tmas += "TMA5 ";
+   
+   Print("Robô TMA v1.07 iniciado com sucesso!");
+   if(is_strategy_tester) {
+      Print("STRATEGY TESTER DETECTADO");
+   }
+   Print("Licença válida até: ", TimeToString(licenseExpiration));
+   Print("Tipo de mercado: ", market_type);
+   Print("Tick Size Automático: ", auto_tick_size);
+   Print("WIN Ajustado (WN$): ", is_win_adjusted ? "SIM" : "NÃO");
+   Print("TMA Habilitados: ", enabled_tmas);
+   Print("Magic Number: ", EA_MAGIC_NUMBER);
+   Print("Lote ajustado: ", lot_size_adjusted);
+   
+   return INIT_SUCCEEDED;
+}
+
+//+------------------------------------------------------------------+
+//| Verificar licença                                               |
+//+------------------------------------------------------------------+
+bool CheckLicense() {
+   if(licenseAccount == "0") {
+      if(TimeCurrent() > licenseExpiration) {
+         return false;
+      }
+      return true;
+   }
+   
+   string currentAccount = IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN));
+   if(currentAccount != licenseAccount) {
+      return false;
+   }
+   
+   if(TimeCurrent() > licenseExpiration) {
+      return false;
+   }
+   
+   return true;
+}
+
+//+------------------------------------------------------------------+
+//| Carregar estatísticas - CORRIGIDO WARNING LINHA 265             |
+//+------------------------------------------------------------------+
+void LoadPersistentStats() {
+   total_profit = 0;
+   total_trades = 0;
+   monthly_profit = 0;
+   monthly_trades = 0;
+   
+   datetime current_time = TimeCurrent();
+   MqlDateTime dt;
+   TimeToStruct(current_time, dt);
+   datetime month_start = StringToTime(StringFormat("%04d.%02d.01", dt.year, dt.mon));
+   
+   if(HistorySelect(0, current_time + 86400)) {
+      int deals_count = HistoryDealsTotal();  // CORREÇÃO: Renomeado para evitar warning
+      
+      for(int i = 0; i < deals_count; i++) {
+         ulong ticket = HistoryDealGetTicket(i);
+         if(ticket == 0) continue;
+         
+         if(HistoryDealGetString(ticket, DEAL_SYMBOL) != _Symbol) continue;
+         if(HistoryDealGetInteger(ticket, DEAL_MAGIC) != EA_MAGIC_NUMBER) continue;
+         if(HistoryDealGetInteger(ticket, DEAL_ENTRY) != DEAL_ENTRY_OUT) continue;
+         
+         datetime deal_time = (datetime)HistoryDealGetInteger(ticket, DEAL_TIME);
+         double profit = HistoryDealGetDouble(ticket, DEAL_PROFIT);
+         double swap = HistoryDealGetDouble(ticket, DEAL_SWAP);
+         double commission = HistoryDealGetDouble(ticket, DEAL_COMMISSION);
+         double result = profit + swap + commission;
+         
+         total_profit += result;
+         total_trades++;
+         
+         if(deal_time >= month_start) {
+            monthly_profit += result;
+            monthly_trades++;
+         }
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Detectar posições existentes na inicialização                   |
+//+------------------------------------------------------------------+
+void CheckExistingPositions() {
+   int existing_positions = 0;
+   
+   for(int i = 0; i < PositionsTotal(); i++) {
+      if(position.SelectByIndex(i)) {
+         if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+            existing_positions++;
+            
+            string pos_type = (position.PositionType() == POSITION_TYPE_BUY) ? "COMPRA" : "VENDA";
+            double pos_profit = position.Profit();
+            
+            datetime pos_time = position.Time();
+            datetime today = StringToTime(TimeToString(TimeCurrent(), TIME_DATE));
+            
+            if(pos_time >= today) {
+               current_day_trades++;
+            }
+         }
+      }
+   }
+   
+   if(existing_positions > 0) {
+      Print("=== POSIÇÕES EXISTENTES DETECTADAS ===");
+      Print("Total posições monitoradas: ", existing_positions);
+      Print("SWING TRADE: Monitoramento de alvos/stops ATIVO");
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Expert deinitialization function - LIMPEZA COMPLETA             |
+//+------------------------------------------------------------------+
+void OnDeinit(const int reason) {
+   Print("=== LIMPEZA COMPLETA OnDeinit() ===");
+   
+   // Lista expandida de todos os possíveis objetos do EA
+   string all_prefixes[] = {
+      "TMA1_", "TMA2_", "TMA3_", "TMA4_", "TMA5_",
+      "EA_StopLoss_", "EA_TakeProfit_", "EA_Entry_", 
+      "EA_SL_Text_", "EA_TP_Text_", "EA_Entry_Text_",
+      "Panel_", "Monthly_", "Total_", "Balance_", "Equity_",
+      "Status_", "Position_", "TMA_", "Loading_", "Balance",
+      "Current_", "Spread_", "Price_", "Saldo", "Patrimônio",
+      "Capital", "Margem", "P&L", "Account", "ROBÔ TMA",
+      "Last_Exit_", "Tick_Size_"
+   };
+   
+   // Deletar por prefixo
+   int total_deleted = 0;
+   for(int i = 0; i < ArraySize(all_prefixes); i++) {
+      int count = ObjectsDeleteAll(0, all_prefixes[i]);
+      total_deleted += count;
+   }
+   
+   // Busca adicional por objetos específicos do painel
+   int total_objects = ObjectsTotal(0);
+   for(int i = total_objects - 1; i >= 0; i--) {
+      string obj_name = ObjectName(0, i);
+      
+      // Verificar se contém palavras-chave do EA
+      if(StringFind(obj_name, "Balance") >= 0 || 
+         StringFind(obj_name, "Equity") >= 0 ||
+         StringFind(obj_name, "Saldo") >= 0 ||
+         StringFind(obj_name, "Patrimônio") >= 0 ||
+         StringFind(obj_name, "Capital") >= 0 ||
+         StringFind(obj_name, "Margem") >= 0 ||
+         StringFind(obj_name, "Panel") >= 0 ||
+         StringFind(obj_name, "TMA") >= 0 ||
+         StringFind(obj_name, "ROBÔ") >= 0 ||
+         StringFind(obj_name, "EA_") >= 0) {
+         
+         if(ObjectDelete(0, obj_name)) {
+            total_deleted++;
+         }
+      }
+   }
+   
+   // Forçar redesenho múltiplas vezes para garantir limpeza
+   ChartRedraw(0);
+   Sleep(50);
+   ChartRedraw(0);
+   
+   Print("Limpeza concluída: ", total_deleted, " objetos removidos");
+   Print("Robô TMA finalizado - Motivo: ", reason);
+}
+
+//+------------------------------------------------------------------+
+//| Verificar reset dos TMAs                                        |
+//+------------------------------------------------------------------+
+void CheckTMAResets() {
+   double current_price = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   
+   // TMA1 Reset Check
+   if(tma1_enabled && ArraySize(tma1_top) > 0 && ArraySize(tma1_bottom) > 0) {
+      double tma1_upper = tma1_top[0];
+      double tma1_lower = tma1_bottom[0];
+      
+      // Reset para compra: preço voltou acima da banda inferior
+      if(!tma1_can_buy && current_price > tma1_lower) {
+         tma1_can_buy = true;
+         if(ea_enabled) Print("TMA1: Sinal de COMPRA liberado (reset)");
+      }
+      
+      // Reset para venda: preço voltou abaixo da banda superior
+      if(!tma1_can_sell && current_price < tma1_upper) {
+         tma1_can_sell = true;
+         if(ea_enabled) Print("TMA1: Sinal de VENDA liberado (reset)");
+      }
+   }
+   
+   // TMA2 Reset Check
+   if(tma2_enabled && ArraySize(tma2_top) > 0 && ArraySize(tma2_bottom) > 0) {
+      double tma2_upper = tma2_top[0];
+      double tma2_lower = tma2_bottom[0];
+      
+      if(!tma2_can_buy && current_price > tma2_lower) {
+         tma2_can_buy = true;
+         if(ea_enabled) Print("TMA2: Sinal de COMPRA liberado (reset)");
+      }
+      
+      if(!tma2_can_sell && current_price < tma2_upper) {
+         tma2_can_sell = true;
+         if(ea_enabled) Print("TMA2: Sinal de VENDA liberado (reset)");
+      }
+   }
+   
+   // TMA3 Reset Check
+   if(tma3_enabled && ArraySize(tma3_top) > 0 && ArraySize(tma3_bottom) > 0) {
+      double tma3_upper = tma3_top[0];
+      double tma3_lower = tma3_bottom[0];
+      
+      if(!tma3_can_buy && current_price > tma3_lower) {
+         tma3_can_buy = true;
+         if(ea_enabled) Print("TMA3: Sinal de COMPRA liberado (reset)");
+      }
+      
+      if(!tma3_can_sell && current_price < tma3_upper) {
+         tma3_can_sell = true;
+         if(ea_enabled) Print("TMA3: Sinal de VENDA liberado (reset)");
+      }
+   }
+   
+   // TMA4 Reset Check
+   if(tma4_enabled && ArraySize(tma4_top) > 0 && ArraySize(tma4_bottom) > 0) {
+      double tma4_upper = tma4_top[0];
+      double tma4_lower = tma4_bottom[0];
+      
+      if(!tma4_can_buy && current_price > tma4_lower) {
+         tma4_can_buy = true;
+         if(ea_enabled) Print("TMA4: Sinal de COMPRA liberado (reset)");
+      }
+      
+      if(!tma4_can_sell && current_price < tma4_upper) {
+         tma4_can_sell = true;
+         if(ea_enabled) Print("TMA4: Sinal de VENDA liberado (reset)");
+      }
+   }
+   
+   // TMA5 Reset Check
+   if(tma5_enabled && ArraySize(tma5_top) > 0 && ArraySize(tma5_bottom) > 0) {
+      double tma5_upper = tma5_top[0];
+      double tma5_lower = tma5_bottom[0];
+      
+      if(!tma5_can_buy && current_price > tma5_lower) {
+         tma5_can_buy = true;
+         if(ea_enabled) Print("TMA5: Sinal de COMPRA liberado (reset)");
+      }
+      
+      if(!tma5_can_sell && current_price < tma5_upper) {
+         tma5_can_sell = true;
+         if(ea_enabled) Print("TMA5: Sinal de VENDA liberado (reset)");
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Expert tick function                                             |
+//+------------------------------------------------------------------+
+void OnTick() {
+   if(!CheckLicense()) {
+      ExpertRemove();
+      return;
+   }
+   
+   // Rastrear posições para detectar fechamento por SL/TP
+   static bool had_position_last_tick = false;
+   static ulong last_position_ticket = 0;
+   static double last_position_sl = 0;
+   static double last_position_tp = 0;
+   
+   // Verificar nova barra com proteção contra erros
+   datetime current_bar_time = iTime(_Symbol, PERIOD_CURRENT, 0);
+   bool new_bar = false;
+   if(current_bar_time > 0 && current_bar_time != last_bar_time) {
+      new_bar = true;
+      last_bar_time = current_bar_time;
+   }
+   
+   // Controle otimizado das linhas SL/TP para evitar redesenho excessivo
+   bool has_ea_position = false;
+   ulong active_ticket = 0;
+   for(int i = 0; i < PositionsTotal(); i++) {
+      if(position.SelectByIndex(i)) {
+         if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+            has_ea_position = true;
+            active_ticket = position.Ticket();
+            
+            // Salvar dados da posição para detectar fechamento
+            if(active_ticket != last_position_ticket) {
+               last_position_ticket = active_ticket;
+               last_position_sl = position.StopLoss();
+               last_position_tp = position.TakeProfit();
+            }
+            break;
+         }
+      }
+   }
+   
+   // Detectar se posição foi fechada e por qual motivo
+   if(had_position_last_tick && !has_ea_position) {
+      // Posição foi fechada - verificar histórico recente
+      if(HistorySelect(TimeCurrent() - 60, TimeCurrent())) {
+         int deals_count = HistoryDealsTotal();
+         for(int i = deals_count - 1; i >= 0; i--) {
+            ulong deal_ticket = HistoryDealGetTicket(i);
+            if(deal_ticket == 0) continue;
+            
+            if(HistoryDealGetInteger(deal_ticket, DEAL_MAGIC) == EA_MAGIC_NUMBER &&
+               HistoryDealGetString(deal_ticket, DEAL_SYMBOL) == _Symbol &&
+               HistoryDealGetInteger(deal_ticket, DEAL_ENTRY) == DEAL_ENTRY_OUT) {
+               
+               double deal_price = HistoryDealGetDouble(deal_ticket, DEAL_PRICE);
+               double deal_profit = HistoryDealGetDouble(deal_ticket, DEAL_PROFIT);
+               
+               // Verificar se foi SL ou TP baseado no preço de saída
+               if(last_position_sl > 0 && MathAbs(deal_price - last_position_sl) < 10 * _Point) {
+                  last_exit_reason = "STOP LOSS";
+                  last_exit_time = TimeCurrent();
+               } else if(last_position_tp > 0 && MathAbs(deal_price - last_position_tp) < 10 * _Point) {
+                  last_exit_reason = "TAKE PROFIT";
+                  last_exit_time = TimeCurrent();
+               }
+               break;
+            }
+         }
+      }
+   }
+   had_position_last_tick = has_ea_position;
+   
+   if(has_ea_position) {
+      CheckExitSignals();
+      
+      // Criar linhas apenas quando necessário e com cache temporal
+      datetime current_time = TimeCurrent();
+      bool need_lines_update = (active_ticket != current_position_ticket || 
+                               !lines_created_for_ticket ||
+                               (current_time - last_lines_update) > 30); // Máximo 1 update por 30 segundos
+      
+      if(need_lines_update) {
+         DeleteStopTakeProfitLines();
+         DrawStopTakeProfitLines();
+         current_position_ticket = active_ticket;
+         lines_created_for_ticket = true;
+         last_lines_update = current_time;
+      }
+   } else {
+      if(lines_created_for_ticket) {
+         DeleteStopTakeProfitLines();
+         current_position_ticket = 0;
+         lines_created_for_ticket = false;
+         last_lines_update = 0;
+      }
+   }
+   
+   // Atualizar painel periodicamente
+   static int panel_update_counter = 0;
+   panel_update_counter++;
+   if(panel_update_counter >= 30) {
+      UpdatePanel();
+      panel_update_counter = 0;
+   }
+   
+   // Inicialização simplificada baseada no indicador original
+   if(!tma_calculation_ready) {
+      int available_bars = Bars(_Symbol, PERIOD_CURRENT);
+      if(available_bars >= 50) {
+         tma_calculation_ready = true;
+         CalculateAllTMA();
+         DrawTMAOnChart();
+      }
+      return;
+   }
+   
+   CheckNewDay();
+   
+   if(!CheckDailyRiskManagement()) return;
+   
+   // SEMPRE RECALCULAR TMA (como indicador original) - SEM VERIFICAÇÃO DE MERCADO
+   static int tick_counter = 0;
+   tick_counter++;
+   
+   if(tick_counter >= 5 || new_bar) { // A cada 5 ticks ou nova barra
+      CalculateAllTMA();
+      DrawTMAOnChart();
+      UpdatePriceState();
+      tick_counter = 0;
+   }
+   
+   // Verificar resets dos TMAs a cada tick
+   CheckTMAResets();
+   
+   // PARAR AQUI SE EA ESTIVER DESLIGADO (mas TMA continua funcionando)
+   if(!ea_enabled) {
+      return;
+   }
+   
+   // VERIFICAÇÃO DE MERCADO APENAS PARA OPERAÇÕES (não para TMA)
+   bool market_active = IsMarketActiveAdvanced();
+   if(!market_active && !has_ea_position) {
+      return; // Bloqueia operações, mas TMA já foi atualizado acima
+   }
+   
+   if(!IsTradeTimeAllowed()) return;
+   CheckForceClose();
+   
+   // Verificar sinais apenas em nova barra
+   if(new_bar) {
+      CheckEntrySignals();
+   }
+   
+   // Reduzir frequência de atualização de estatísticas
+   static int stats_counter = 0;
+   stats_counter++;
+   if(stats_counter >= 100) {
+      LoadPersistentStats();
+      stats_counter = 0;
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Verificar se mercado está ativo usando detecção nativa          |
+//+------------------------------------------------------------------+
+bool IsMarketActiveAdvanced() {
+   datetime current_time = TimeCurrent();
+   MqlDateTime dt;
+   TimeToStruct(current_time, dt);
+   
+   // Cache por 15 segundos
+   if(current_time - last_market_check < 15) {
+      return last_market_status;
+   }
+   last_market_check = current_time;
+   
+   bool is_active = false;
+   
+   // Verificar atividade básica do símbolo
+   datetime last_tick = (datetime)SymbolInfoInteger(_Symbol, SYMBOL_TIME);
+   bool recent_activity = (current_time - last_tick < 120); // 2 minutos
+   
+   double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
+   bool valid_quotes = (bid > 0 && ask > 0);
+   
+   long trade_mode = SymbolInfoInteger(_Symbol, SYMBOL_TRADE_MODE);
+   bool trading_allowed = (trade_mode == SYMBOL_TRADE_MODE_FULL || 
+                          trade_mode == SYMBOL_TRADE_MODE_LONGONLY || 
+                          trade_mode == SYMBOL_TRADE_MODE_SHORTONLY);
+   
+   if(is_forex) {
+      // FOREX: Verificar dias úteis e atividade
+      if(dt.day_of_week >= 1 && dt.day_of_week <= 5) {
+         is_active = (recent_activity && valid_quotes && trading_allowed);
+      } else if(dt.day_of_week == 0 && dt.hour >= 17) {
+         // Domingo após 17h - abertura semanal
+         is_active = (valid_quotes && trading_allowed);
+      }
+   } else if(is_futures || is_stocks) {
+      // FUTURES/STOCKS: Verificar dias úteis e horário de pregão
+      if(dt.day_of_week >= 1 && dt.day_of_week <= 5) {
+         // Horário básico de pregão: 9:00-17:30
+         bool in_trading_hours = (dt.hour >= 9 && dt.hour < 17) || 
+                                (dt.hour == 17 && dt.min < 30);
+         
+         if(in_trading_hours) {
+            is_active = (valid_quotes && trading_allowed);
+            // Se não há atividade recente mas está no horário, assumir ativo
+            if(!recent_activity && dt.hour >= 10 && dt.hour < 16) {
+               is_active = true;
+            }
+         }
+      }
+   } else {
+      // OUTROS: Verificação básica
+      is_active = (recent_activity && valid_quotes && trading_allowed);
+   }
+   
+   last_market_status = is_active;
+   return is_active;
+}
+
+//+------------------------------------------------------------------+
+//| Chart event handler                                              |
+//+------------------------------------------------------------------+
+void OnChartEvent(const int id, const long &lparam, const double &dparam, const string &sparam) {
+   if(id == CHARTEVENT_OBJECT_CLICK) {
+      
+      // Remover seleção automática que pode interferir no arraste
+      if(StringFind(sparam, "EA_StopLoss_") >= 0 || StringFind(sparam, "EA_TakeProfit_") >= 0) {
+         // Apenas processar o clique, não forçar seleção
+         ChartRedraw(0);
+         return;
+      }
+      
+      // BOTÃO ON/OFF do EA
+      if(sparam == "Panel_Button_OnOff") {
+         ea_enabled = !ea_enabled;
+         
+         ObjectSetString(0, "Panel_Button_OnOff", OBJPROP_TEXT, ea_enabled ? "EA: LIGADO" : "EA: DESLIGADO");
+         ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_BGCOLOR, ea_enabled ? C'0,120,0' : C'120,0,0');
+         ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_STATE, false);
+         
+         ChartRedraw(0);
+         UpdatePanel();
+         
+         string status = ea_enabled ? "LIGADO" : "DESLIGADO";
+         Print("EA ", status, " pelo usuário");
+         return;
+      }
+      
+      // BOTÃO ZERAR OPERAÇÃO
+      if(sparam == "Panel_Button_Zero") {
+         bool had_position = false;
+         
+         for(int i = 0; i < PositionsTotal(); i++) {
+            if(position.SelectByIndex(i)) {
+               if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+                  had_position = true;
+                  if(trade.PositionClose(_Symbol)) {
+                     Print("Posição zerada pelo usuário");
+                     // Registrar saída manual
+                     last_exit_reason = "MANUAL (USUÁRIO)";
+                     last_exit_time = TimeCurrent();
+                     Sleep(200);
+                     DeleteStopTakeProfitLines();
+                     LoadPersistentStats();
+                     UpdatePanel();
+                  } else {
+                     Print("Erro ao zerar posição: ", trade.ResultRetcode());
+                  }
+                  break;
+               }
+            }
+         }
+         
+         if(!had_position) {
+            Print("Nenhuma posição para zerar");
+         }
+         
+         ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_STATE, false);
+         ChartRedraw(0);
+         return;
+      }
+   }
+   
+   // ARRASTE DE LINHAS SL/TP
+   if(id == CHARTEVENT_OBJECT_DRAG) {
+      
+      // Verificar se é linha SL
+      if(StringFind(sparam, "EA_StopLoss_") >= 0) {
+         
+         Sleep(30); // Delay reduzido
+         ChartRedraw(0);
+         
+         double new_sl = ObjectGetDouble(0, sparam, OBJPROP_PRICE);
+         string ticket_str = StringSubstr(sparam, StringLen("EA_StopLoss_"));
+         ulong ticket = (ulong)StringToInteger(ticket_str);
+         
+         // NORMALIZAR O NOVO SL
+         new_sl = NormalizePrice(new_sl);
+         
+         if(position.SelectByTicket(ticket)) {
+            if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+               double current_tp = position.TakeProfit();
+               
+               if(trade.PositionModify(ticket, new_sl, current_tp)) {
+                  // Atualizar texto da linha SL
+                  string sl_text_name = "EA_SL_Text_" + IntegerToString(ticket);
+                  ObjectSetString(0, sl_text_name, OBJPROP_TEXT, "STOP LOSS: " + DoubleToString(new_sl, _Digits));
+                  ObjectSetDouble(0, sl_text_name, OBJPROP_PRICE, new_sl);
+                  
+                  Print("Stop Loss atualizado: ", new_sl);
+                  ChartRedraw(0);
+                  UpdatePanel();
+               } else {
+                  // Reverter linha para posição original
+                  double original_sl = position.StopLoss();
+                  ObjectSetDouble(0, sparam, OBJPROP_PRICE, original_sl);
+                  Print("Erro ao modificar SL: ", trade.ResultRetcode());
+                  ChartRedraw(0);
+               }
+            }
+         }
+      }
+      // Verificar se é linha TP
+      else if(StringFind(sparam, "EA_TakeProfit_") >= 0) {
+         
+         Sleep(30); // Delay reduzido
+         ChartRedraw(0);
+         
+         double new_tp = ObjectGetDouble(0, sparam, OBJPROP_PRICE);
+         string ticket_str = StringSubstr(sparam, StringLen("EA_TakeProfit_"));
+         ulong ticket = (ulong)StringToInteger(ticket_str);
+         
+         // NORMALIZAR O NOVO TP
+         new_tp = NormalizePrice(new_tp);
+         
+         if(position.SelectByTicket(ticket)) {
+            if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+               double current_sl = position.StopLoss();
+               
+               if(trade.PositionModify(ticket, current_sl, new_tp)) {
+                  // Atualizar texto da linha TP
+                  string tp_text_name = "EA_TP_Text_" + IntegerToString(ticket);
+                  ObjectSetString(0, tp_text_name, OBJPROP_TEXT, "TAKE PROFIT: " + DoubleToString(new_tp, _Digits));
+                  ObjectSetDouble(0, tp_text_name, OBJPROP_PRICE, new_tp);
+                  
+                  Print("Take Profit atualizado: ", new_tp);
+                  ChartRedraw(0);
+                  UpdatePanel();
+               } else {
+                  // Reverter linha para posição original
+                  double original_tp = position.TakeProfit();
+                  ObjectSetDouble(0, sparam, OBJPROP_PRICE, original_tp);
+                  Print("Erro ao modificar TP: ", trade.ResultRetcode());
+                  ChartRedraw(0);
+               }
+            }
+         }
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Configurar arrays - 5 TMAs                                      |
+//+------------------------------------------------------------------+
+void ConfigureArrays() {
+   if(tma1_enabled) {
+      ArraySetAsSeries(tma1_line, true);
+      ArraySetAsSeries(tma1_top, true);
+      ArraySetAsSeries(tma1_bottom, true);
+      ArraySetAsSeries(tma1_colors, true);
+      ArraySetAsSeries(atr1_buffer, true);
+   }
+   
+   if(tma2_enabled) {
+      ArraySetAsSeries(tma2_line, true);
+      ArraySetAsSeries(tma2_top, true);
+      ArraySetAsSeries(tma2_bottom, true);
+      ArraySetAsSeries(tma2_colors, true);
+      ArraySetAsSeries(atr2_buffer, true);
+   }
+   
+   if(tma3_enabled) {
+      ArraySetAsSeries(tma3_line, true);
+      ArraySetAsSeries(tma3_top, true);
+      ArraySetAsSeries(tma3_bottom, true);
+      ArraySetAsSeries(tma3_colors, true);
+      ArraySetAsSeries(atr3_buffer, true);
+   }
+   
+   if(tma4_enabled) {
+      ArraySetAsSeries(tma4_line, true);
+      ArraySetAsSeries(tma4_top, true);
+      ArraySetAsSeries(tma4_bottom, true);
+      ArraySetAsSeries(tma4_colors, true);
+      ArraySetAsSeries(atr4_buffer, true);
+   }
+   
+   if(tma5_enabled) {
+      ArraySetAsSeries(tma5_line, true);
+      ArraySetAsSeries(tma5_top, true);
+      ArraySetAsSeries(tma5_bottom, true);
+      ArraySetAsSeries(tma5_colors, true);
+      ArraySetAsSeries(atr5_buffer, true);
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Calcular ATR manualmente - BASEADO NO INDICADOR ORIGINAL        |
+//+------------------------------------------------------------------+
+void CalculateATR(double &atr[], int period, ENUM_TIMEFRAMES tf, int bars_needed) {
+   ArrayResize(atr, bars_needed);
+   ArraySetAsSeries(atr, true);
+   
+   double high[], low[], close[];
+   ArraySetAsSeries(high, true);
+   ArraySetAsSeries(low, true); 
+   ArraySetAsSeries(close, true);
+   
+   int copy_bars = bars_needed + period + 2;
+   if(CopyHigh(_Symbol, tf, 0, copy_bars, high) < copy_bars) return;
+   if(CopyLow(_Symbol, tf, 0, copy_bars, low) < copy_bars) return;
+   if(CopyClose(_Symbol, tf, 0, copy_bars, close) < copy_bars) return;
+   
+   for(int i = 0; i < bars_needed; i++) {
+      double sum = 0;
+      int start_idx = i;
+      int end_idx = MathMin(i + period, copy_bars - 1);
+      
+      for(int j = start_idx; j < end_idx; j++) {
+         if(j + 1 < ArraySize(close)) {
+            double hl = high[j] - low[j];
+            double hc = (j + 1 < ArraySize(close)) ? MathAbs(high[j] - close[j+1]) : hl;
+            double lc = (j + 1 < ArraySize(close)) ? MathAbs(low[j] - close[j+1]) : 0;
+            sum += MathMax(hl, MathMax(hc, lc));
+         }
+      }
+      
+      atr[i] = (end_idx > start_idx) ? sum / (end_idx - start_idx) : 0;
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Calcular todos os TMA - BASEADO NO INDICADOR ORIGINAL           |
+//+------------------------------------------------------------------+
+bool CalculateAllTMA() {
+   int bars_needed = bars_to_draw_tma;
+   
+   if(tma1_enabled) {
+      CalculateATR(atr1_buffer, period_atr1, timeframe1, bars_needed);
+      
+      double close1[];
+      ArraySetAsSeries(close1, true);
+      int needed_bars1 = bars_needed + period_tma1 + 2;
+      if(CopyClose(_Symbol, timeframe1, 0, needed_bars1, close1) < needed_bars1) {
+         return false;
+      }
+      
+      ArrayResize(tma1_line, bars_needed);
+      ArrayResize(tma1_colors, bars_needed);
+      ArrayResize(tma1_top, bars_needed);
+      ArrayResize(tma1_bottom, bars_needed);
+      
+      CalculateTMA(close1, tma1_line, tma1_colors, tma1_top, tma1_bottom, 
+                   bars_needed, period_tma1, atr1_buffer, multiplier1, threshold1, InpTMA1_Redraw);
+   }
+   
+   if(tma2_enabled) {
+      CalculateATR(atr2_buffer, period_atr2, timeframe2, bars_needed);
+      
+      double close2[];
+      ArraySetAsSeries(close2, true);
+      int needed_bars2 = bars_needed + period_tma2 + 2;
+      if(CopyClose(_Symbol, timeframe2, 0, needed_bars2, close2) < needed_bars2) {
+         return false;
+      }
+      
+      ArrayResize(tma2_line, bars_needed);
+      ArrayResize(tma2_colors, bars_needed);
+      ArrayResize(tma2_top, bars_needed);
+      ArrayResize(tma2_bottom, bars_needed);
+      
+      CalculateTMA(close2, tma2_line, tma2_colors, tma2_top, tma2_bottom, 
+                   bars_needed, period_tma2, atr2_buffer, multiplier2, threshold2, InpTMA2_Redraw);
+   }
+   
+   if(tma3_enabled) {
+      CalculateATR(atr3_buffer, period_atr3, timeframe3, bars_needed);
+      
+      double close3[];
+      ArraySetAsSeries(close3, true);
+      int needed_bars3 = bars_needed + period_tma3 + 2;
+      if(CopyClose(_Symbol, timeframe3, 0, needed_bars3, close3) < needed_bars3) {
+         return false;
+      }
+      
+      ArrayResize(tma3_line, bars_needed);
+      ArrayResize(tma3_colors, bars_needed);
+      ArrayResize(tma3_top, bars_needed);
+      ArrayResize(tma3_bottom, bars_needed);
+      
+      CalculateTMA(close3, tma3_line, tma3_colors, tma3_top, tma3_bottom, 
+                   bars_needed, period_tma3, atr3_buffer, multiplier3, threshold3, InpTMA3_Redraw);
+   }
+   
+   if(tma4_enabled) {
+      CalculateATR(atr4_buffer, period_atr4, timeframe4, bars_needed);
+      
+      double close4[];
+      ArraySetAsSeries(close4, true);
+      int needed_bars4 = bars_needed + period_tma4 + 2;
+      if(CopyClose(_Symbol, timeframe4, 0, needed_bars4, close4) < needed_bars4) {
+         return false;
+      }
+      
+      ArrayResize(tma4_line, bars_needed);
+      ArrayResize(tma4_colors, bars_needed);
+      ArrayResize(tma4_top, bars_needed);
+      ArrayResize(tma4_bottom, bars_needed);
+      
+      CalculateTMA(close4, tma4_line, tma4_colors, tma4_top, tma4_bottom, 
+                   bars_needed, period_tma4, atr4_buffer, multiplier4, threshold4, InpTMA4_Redraw);
+   }
+   
+   if(tma5_enabled) {
+      CalculateATR(atr5_buffer, period_atr5, timeframe5, bars_needed);
+      
+      double close5[];
+      ArraySetAsSeries(close5, true);
+      int needed_bars5 = bars_needed + period_tma5 + 2;
+      if(CopyClose(_Symbol, timeframe5, 0, needed_bars5, close5) < needed_bars5) {
+         return false;
+      }
+      
+      ArrayResize(tma5_line, bars_needed);
+      ArrayResize(tma5_colors, bars_needed);
+      ArrayResize(tma5_top, bars_needed);
+      ArrayResize(tma5_bottom, bars_needed);
+      
+      CalculateTMA(close5, tma5_line, tma5_colors, tma5_top, tma5_bottom, 
+                   bars_needed, period_tma5, atr5_buffer, multiplier5, threshold5, InpTMA5_Redraw);
+   }
+   
+   return true;
+}
+
+//+------------------------------------------------------------------+
+//| Calcular TMA - LÓGICA DO WHILE LOOP CORRIGIDA                   |
+//+------------------------------------------------------------------+
+void CalculateTMA(double &close[], double &tma_line[], double &tma_colors[], 
+                  double &tma_top[], double &tma_bottom[], int limit,
+                  int period_tma, double &atr[], double multiplier, 
+                  double threshold, ENUM_YES_NO redraw) {
+   
+   // Cálculo TMA com lógica correta do while loop
+   for(int i = limit - 1; i >= 0 && !IsStopped(); i--) {
+      double sum = 0;
+      double sumw = (period_tma + 2) * (period_tma + 1) / 2.0;
+      
+      // Lógica simplificada e correta
+      for(int j = 0; j <= period_tma && (i + j) < ArraySize(close); j++) {
+         sum += (period_tma - j + 1) * close[i + j];
+         
+         // Aplicar redraw apenas se habilitado
+         if(redraw == ENUM_YES && j > 0) {
+            if(i - j >= 0 && (i - j) < ArraySize(close)) {
+               sum += (period_tma - j + 1) * close[i - j];
+               sumw += (period_tma - j + 1);
+            }
+         }
+      }
+      
+      if(sumw != 0) {
+         tma_line[i] = sum / sumw;
+      } else {
+         tma_line[i] = (i + 1 < ArraySize(close)) ? close[i + 1] : 0;
+      }
+   }
+
+   // Cálculo das bandas e cores - IGUAL AO INDICADOR ORIGINAL
+   for(int i = limit - 1; i >= 0 && !IsStopped(); i--) {
+      if(i + 1 < ArraySize(tma_line) && i < ArraySize(atr)) {
+         double slope = 0;
+         if(i + 1 < ArraySize(tma_line) && atr[i] > 0) {
+            slope = (tma_line[i] - tma_line[i + 1]) / (0.1 * atr[i]);
+         }
+         
+         double range = atr[i] * multiplier;
+         tma_top[i] = tma_line[i] + range;
+         tma_bottom[i] = tma_line[i] - range;
+         
+         if(slope > threshold) {
+            tma_colors[i] = 0; // Alta
+         } else if(slope < -threshold) {
+            tma_colors[i] = 1; // Baixa
+         } else {
+            tma_colors[i] = 2; // Neutro
+         }
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Desenhar TMA no gráfico                                         |
+//+------------------------------------------------------------------+
+void DrawTMAOnChart() {
+   if(!visual_objects_created) {
+      DeleteAllTMAObjects();
+   }
+   
+   int bars_to_draw = bars_to_draw_tma;
+   int max_array_size = 0;
+   if(tma1_enabled && ArraySize(tma1_line) > 0) {
+      int size1 = ArraySize(tma1_line);
+      if(size1 > max_array_size) max_array_size = size1;
+   }
+   if(tma2_enabled && ArraySize(tma2_line) > 0) {
+      int size2 = ArraySize(tma2_line);
+      if(size2 > max_array_size) max_array_size = size2;
+   }
+   if(tma3_enabled && ArraySize(tma3_line) > 0) {
+      int size3 = ArraySize(tma3_line);
+      if(size3 > max_array_size) max_array_size = size3;
+   }
+   if(tma4_enabled && ArraySize(tma4_line) > 0) {
+      int size4 = ArraySize(tma4_line);
+      if(size4 > max_array_size) max_array_size = size4;
+   }
+   if(tma5_enabled && ArraySize(tma5_line) > 0) {
+      int size5 = ArraySize(tma5_line);
+      if(size5 > max_array_size) max_array_size = size5;
+   }
+   
+   bars_to_draw = (bars_to_draw < max_array_size) ? bars_to_draw : max_array_size;
+   
+   if(tma1_enabled && ArraySize(tma1_line) > 0) {
+      DrawTMALines("TMA1", tma1_line, tma1_top, tma1_bottom, tma1_colors, bars_to_draw, 
+                  InpTMA1_ColorUp, InpTMA1_ColorDown, InpTMA1_ColorNeutral, InpTMA1_ColorBands, 1);
+   }
+   
+   if(tma2_enabled && ArraySize(tma2_line) > 0) {
+      DrawTMALines("TMA2", tma2_line, tma2_top, tma2_bottom, tma2_colors, bars_to_draw,
+                  InpTMA2_ColorUp, InpTMA2_ColorDown, InpTMA2_ColorNeutral, InpTMA2_ColorBands, 2);
+   }
+   
+   if(tma3_enabled && ArraySize(tma3_line) > 0) {
+      DrawTMALines("TMA3", tma3_line, tma3_top, tma3_bottom, tma3_colors, bars_to_draw,
+                  InpTMA3_ColorUp, InpTMA3_ColorDown, InpTMA3_ColorNeutral, InpTMA3_ColorBands, 2);
+   }
+   
+   if(tma4_enabled && ArraySize(tma4_line) > 0) {
+      DrawTMALines("TMA4", tma4_line, tma4_top, tma4_bottom, tma4_colors, bars_to_draw,
+                  InpTMA4_ColorUp, InpTMA4_ColorDown, InpTMA4_ColorNeutral, InpTMA4_ColorBands, 3);
+   }
+   
+   if(tma5_enabled && ArraySize(tma5_line) > 0) {
+      DrawTMALines("TMA5", tma5_line, tma5_top, tma5_bottom, tma5_colors, bars_to_draw,
+                  InpTMA5_ColorUp, InpTMA5_ColorDown, InpTMA5_ColorNeutral, InpTMA5_ColorBands, 3);
+   }
+   
+   visual_objects_created = true;
+   last_bars_count = Bars(_Symbol, PERIOD_CURRENT);
+}
+
+//+------------------------------------------------------------------+
+//| Desenhar linhas TMA - COM ESPESSURA                             |
+//+------------------------------------------------------------------+
+void DrawTMALines(string prefix, double &line[], double &top[], double &bottom[], 
+                  double &colors[], int bars, color up_color, color down_color, 
+                  color neutral_color, color band_color, int line_width) {
+   
+   for(int i = 0; i < bars - 1 && i < ArraySize(line) - 1; i++) {
+      if(line[i] == EMPTY_VALUE || line[i+1] == EMPTY_VALUE) continue;
+      
+      datetime time1 = iTime(_Symbol, PERIOD_CURRENT, i+1);
+      datetime time2 = iTime(_Symbol, PERIOD_CURRENT, i);
+      
+      if(time1 == 0 || time2 == 0) continue;
+      
+      color line_color = neutral_color;
+      if(i < ArraySize(colors)) {
+         if(colors[i] == 0) line_color = up_color;
+         else if(colors[i] == 1) line_color = down_color;
+         else line_color = neutral_color;
+      }
+      
+      string line_name = prefix + "_Line_" + IntegerToString(i);
+      if(!ObjectCreate(0, line_name, OBJ_TREND, 0, time1, line[i+1], time2, line[i])) {
+         ObjectMove(0, line_name, 0, time1, line[i+1]);
+         ObjectMove(0, line_name, 1, time2, line[i]);
+      }
+      ObjectSetInteger(0, line_name, OBJPROP_COLOR, line_color);
+      ObjectSetInteger(0, line_name, OBJPROP_WIDTH, line_width);
+      ObjectSetInteger(0, line_name, OBJPROP_RAY_RIGHT, false);
+      ObjectSetInteger(0, line_name, OBJPROP_RAY_LEFT, false);
+      ObjectSetInteger(0, line_name, OBJPROP_BACK, true);
+      
+      if(i < ArraySize(top) && top[i] != EMPTY_VALUE && top[i+1] != EMPTY_VALUE) {
+         string top_name = prefix + "_Top_" + IntegerToString(i);
+         if(!ObjectCreate(0, top_name, OBJ_TREND, 0, time1, top[i+1], time2, top[i])) {
+            ObjectMove(0, top_name, 0, time1, top[i+1]);
+            ObjectMove(0, top_name, 1, time2, top[i]);
+         }
+         ObjectSetInteger(0, top_name, OBJPROP_COLOR, band_color);
+         ObjectSetInteger(0, top_name, OBJPROP_WIDTH, 1);
+         ObjectSetInteger(0, top_name, OBJPROP_STYLE, STYLE_DOT);
+         ObjectSetInteger(0, top_name, OBJPROP_RAY_RIGHT, false);
+         ObjectSetInteger(0, top_name, OBJPROP_RAY_LEFT, false);
+         ObjectSetInteger(0, top_name, OBJPROP_BACK, true);
+      }
+      
+      if(i < ArraySize(bottom) && bottom[i] != EMPTY_VALUE && bottom[i+1] != EMPTY_VALUE) {
+         string bottom_name = prefix + "_Bottom_" + IntegerToString(i);
+         if(!ObjectCreate(0, bottom_name, OBJ_TREND, 0, time1, bottom[i+1], time2, bottom[i])) {
+            ObjectMove(0, bottom_name, 0, time1, bottom[i+1]);
+            ObjectMove(0, bottom_name, 1, time2, bottom[i]);
+         }
+         ObjectSetInteger(0, bottom_name, OBJPROP_COLOR, band_color);
+         ObjectSetInteger(0, bottom_name, OBJPROP_WIDTH, 1);
+         ObjectSetInteger(0, bottom_name, OBJPROP_STYLE, STYLE_DOT);
+         ObjectSetInteger(0, bottom_name, OBJPROP_RAY_RIGHT, false);
+         ObjectSetInteger(0, bottom_name, OBJPROP_RAY_LEFT, false);
+         ObjectSetInteger(0, bottom_name, OBJPROP_BACK, true);
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Deletar objetos TMA - 5 TMAs                                    |
+//+------------------------------------------------------------------+
+void DeleteAllTMAObjects() {
+   int total = ObjectsTotal(0);
+   for(int i = total - 1; i >= 0; i--) {
+      string name = ObjectName(0, i);
+      if(StringFind(name, "TMA1_") >= 0 || StringFind(name, "TMA2_") >= 0 || 
+         StringFind(name, "TMA3_") >= 0 || StringFind(name, "TMA4_") >= 0 || 
+         StringFind(name, "TMA5_") >= 0) {
+         ObjectDelete(0, name);
+      }
+   }
+   visual_objects_created = false;
+}
+
+//+------------------------------------------------------------------+
+//| Desenhar linhas SL/TP - OTIMIZADO PARA NÃO RECRIAR             |
+//+------------------------------------------------------------------+
+void DrawStopTakeProfitLines() {
+   // Verificar se há posições do EA
+   for(int i = 0; i < PositionsTotal(); i++) {
+      if(position.SelectByIndex(i)) {
+         if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+            
+            double pos_sl = position.StopLoss();
+            double pos_tp = position.TakeProfit();
+            ENUM_POSITION_TYPE pos_type = position.PositionType();
+            ulong ticket = position.Ticket();
+            
+            // Obter tempo atual para posicionar o texto à direita
+            datetime current_time = TimeCurrent();
+            datetime text_time = current_time + (PeriodSeconds(PERIOD_CURRENT) * 15);
+            
+            // === LINHA STOP LOSS - PROPRIEDADES ARRASTÁVEIS OTIMIZADAS ===
+            if(pos_sl > 0) {
+               string sl_name = "EA_StopLoss_" + IntegerToString(ticket);
+               
+               // Só criar se não existe
+               if(ObjectFind(0, sl_name) < 0) {
+                  if(ObjectCreate(0, sl_name, OBJ_HLINE, 0, 0, pos_sl)) {
+                     // Propriedades visuais
+                     ObjectSetInteger(0, sl_name, OBJPROP_COLOR, clrRed);
+                     ObjectSetInteger(0, sl_name, OBJPROP_WIDTH, 3);
+                     ObjectSetInteger(0, sl_name, OBJPROP_STYLE, STYLE_SOLID);
+                     
+                     // PROPRIEDADES ARRASTÁVEIS CORRETAS MT5
+                     ObjectSetInteger(0, sl_name, OBJPROP_BACK, false);         // Na FRENTE para ser clicável
+                     ObjectSetInteger(0, sl_name, OBJPROP_SELECTABLE, true);    // Selecionável
+                     ObjectSetInteger(0, sl_name, OBJPROP_SELECTED, false);     // Não selecionado inicialmente
+                     ObjectSetInteger(0, sl_name, OBJPROP_READONLY, false);     // Editável/arrastável
+                     ObjectSetInteger(0, sl_name, OBJPROP_HIDDEN, false);       // Visível
+                     ObjectSetInteger(0, sl_name, OBJPROP_ZORDER, 0);           // Z-order padrão
+                     
+                     // Propriedades de linha horizontal
+                     ObjectSetInteger(0, sl_name, OBJPROP_RAY_RIGHT, true);
+                     ObjectSetInteger(0, sl_name, OBJPROP_RAY_LEFT, false);
+                     
+                     // PROPRIEDADES ADICIONAIS PARA GARANTIR ARRASTE
+                     ObjectSetInteger(0, sl_name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+                     ObjectSetInteger(0, sl_name, OBJPROP_ANCHOR, ANCHOR_BOTTOM);
+                  }
+               } else {
+                  // Apenas atualizar preço se linha já existe e preço mudou
+                  double current_line_price = ObjectGetDouble(0, sl_name, OBJPROP_PRICE);
+                  if(MathAbs(current_line_price - pos_sl) > _Point) {
+                     ObjectSetDouble(0, sl_name, OBJPROP_PRICE, pos_sl);
+                  }
+               }
+               
+               // Texto da linha SL
+               string sl_text_name = "EA_SL_Text_" + IntegerToString(ticket);
+               if(ObjectFind(0, sl_text_name) < 0) {
+                  if(ObjectCreate(0, sl_text_name, OBJ_TEXT, 0, text_time, pos_sl)) {
+                     ObjectSetString(0, sl_text_name, OBJPROP_TEXT, "STOP LOSS: " + DoubleToString(pos_sl, _Digits));
+                     ObjectSetInteger(0, sl_text_name, OBJPROP_COLOR, clrRed);
+                     ObjectSetInteger(0, sl_text_name, OBJPROP_FONTSIZE, 10);
+                     ObjectSetString(0, sl_text_name, OBJPROP_FONT, "Arial Bold");
+                     ObjectSetInteger(0, sl_text_name, OBJPROP_ANCHOR, ANCHOR_LEFT_LOWER);
+                     ObjectSetInteger(0, sl_text_name, OBJPROP_SELECTABLE, false);
+                     ObjectSetInteger(0, sl_text_name, OBJPROP_BACK, false);
+                     ObjectSetInteger(0, sl_text_name, OBJPROP_HIDDEN, false);
+                  }
+               }
+            }
+            
+            // === LINHA TAKE PROFIT - PROPRIEDADES ARRASTÁVEIS OTIMIZADAS ===
+            if(pos_tp > 0) {
+               string tp_name = "EA_TakeProfit_" + IntegerToString(ticket);
+               
+               // Só criar se não existe
+               if(ObjectFind(0, tp_name) < 0) {
+                  if(ObjectCreate(0, tp_name, OBJ_HLINE, 0, 0, pos_tp)) {
+                     // Propriedades visuais
+                     ObjectSetInteger(0, tp_name, OBJPROP_COLOR, clrLimeGreen);
+                     ObjectSetInteger(0, tp_name, OBJPROP_WIDTH, 3);
+                     ObjectSetInteger(0, tp_name, OBJPROP_STYLE, STYLE_SOLID);
+                     
+                     // PROPRIEDADES ARRASTÁVEIS CORRETAS MT5
+                     ObjectSetInteger(0, tp_name, OBJPROP_BACK, false);         // Na FRENTE para ser clicável
+                     ObjectSetInteger(0, tp_name, OBJPROP_SELECTABLE, true);    // Selecionável
+                     ObjectSetInteger(0, tp_name, OBJPROP_SELECTED, false);     // Não selecionado inicialmente
+                     ObjectSetInteger(0, tp_name, OBJPROP_READONLY, false);     // Editável/arrastável
+                     ObjectSetInteger(0, tp_name, OBJPROP_HIDDEN, false);       // Visível
+                     ObjectSetInteger(0, tp_name, OBJPROP_ZORDER, 0);           // Z-order padrão
+                     
+                     // Propriedades de linha horizontal
+                     ObjectSetInteger(0, tp_name, OBJPROP_RAY_RIGHT, true);
+                     ObjectSetInteger(0, tp_name, OBJPROP_RAY_LEFT, false);
+                     
+                     // PROPRIEDADES ADICIONAIS PARA GARANTIR ARRASTE
+                     ObjectSetInteger(0, tp_name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+                     ObjectSetInteger(0, tp_name, OBJPROP_ANCHOR, ANCHOR_TOP);
+                  }
+               } else {
+                  // Apenas atualizar preço se linha já existe e preço mudou
+                  double current_line_price = ObjectGetDouble(0, tp_name, OBJPROP_PRICE);
+                  if(MathAbs(current_line_price - pos_tp) > _Point) {
+                     ObjectSetDouble(0, tp_name, OBJPROP_PRICE, pos_tp);
+                  }
+               }
+               
+               // Texto da linha TP
+               string tp_text_name = "EA_TP_Text_" + IntegerToString(ticket);
+               if(ObjectFind(0, tp_text_name) < 0) {
+                  if(ObjectCreate(0, tp_text_name, OBJ_TEXT, 0, text_time, pos_tp)) {
+                     ObjectSetString(0, tp_text_name, OBJPROP_TEXT, "TAKE PROFIT: " + DoubleToString(pos_tp, _Digits));
+                     ObjectSetInteger(0, tp_text_name, OBJPROP_COLOR, clrLimeGreen);
+                     ObjectSetInteger(0, tp_text_name, OBJPROP_FONTSIZE, 10);
+                     ObjectSetString(0, tp_text_name, OBJPROP_FONT, "Arial Bold");
+                     ObjectSetInteger(0, tp_text_name, OBJPROP_ANCHOR, ANCHOR_LEFT_UPPER);
+                     ObjectSetInteger(0, tp_text_name, OBJPROP_SELECTABLE, false);
+                     ObjectSetInteger(0, tp_text_name, OBJPROP_BACK, false);
+                     ObjectSetInteger(0, tp_text_name, OBJPROP_HIDDEN, false);
+                  }
+               }
+            }
+            
+            // === LINHA DE ENTRADA (não arrastável) ===
+            double entry_price = position.PriceOpen();
+            if(entry_price > 0) {
+               color entry_color = (pos_type == POSITION_TYPE_BUY) ? clrDodgerBlue : clrOrange;
+               
+               string entry_name = "EA_Entry_" + IntegerToString(ticket);
+               
+               if(ObjectFind(0, entry_name) < 0) {
+                  if(ObjectCreate(0, entry_name, OBJ_HLINE, 0, 0, entry_price)) {
+                     ObjectSetInteger(0, entry_name, OBJPROP_COLOR, entry_color);
+                     ObjectSetInteger(0, entry_name, OBJPROP_WIDTH, 2);
+                     ObjectSetInteger(0, entry_name, OBJPROP_STYLE, STYLE_DASH);
+                     ObjectSetInteger(0, entry_name, OBJPROP_BACK, true);
+                     ObjectSetInteger(0, entry_name, OBJPROP_SELECTABLE, false); // Não arrastável
+                     ObjectSetInteger(0, entry_name, OBJPROP_RAY_RIGHT, true);
+                     ObjectSetInteger(0, entry_name, OBJPROP_RAY_LEFT, false);
+                  }
+               }
+               
+               // Texto da entrada
+               string entry_text_name = "EA_Entry_Text_" + IntegerToString(ticket);
+               if(ObjectFind(0, entry_text_name) < 0) {
+                  if(ObjectCreate(0, entry_text_name, OBJ_TEXT, 0, text_time, entry_price)) {
+                     string entry_text = (pos_type == POSITION_TYPE_BUY) ? "ENTRADA COMPRA: " : "ENTRADA VENDA: ";
+                     entry_text += DoubleToString(entry_price, _Digits);
+                     
+                     ObjectSetString(0, entry_text_name, OBJPROP_TEXT, entry_text);
+                     ObjectSetInteger(0, entry_text_name, OBJPROP_COLOR, entry_color);
+                     ObjectSetInteger(0, entry_text_name, OBJPROP_FONTSIZE, 9);
+                     ObjectSetString(0, entry_text_name, OBJPROP_FONT, "Arial");
+                     ObjectSetInteger(0, entry_text_name, OBJPROP_ANCHOR, ANCHOR_LEFT);
+                     ObjectSetInteger(0, entry_text_name, OBJPROP_SELECTABLE, false);
+                     ObjectSetInteger(0, entry_text_name, OBJPROP_BACK, false);
+                  }
+               }
+            }
+            
+            break; // Processar apenas primeira posição
+         }
+      }
+   }
+   
+   ChartRedraw(0);
+}
+
+//+------------------------------------------------------------------+
+//| Deletar linhas SL/TP                                            |
+//+------------------------------------------------------------------+
+void DeleteStopTakeProfitLines() {
+   int total = ObjectsTotal(0);
+   for(int i = total - 1; i >= 0; i--) {
+      string name = ObjectName(0, i);
+      if(StringFind(name, "EA_StopLoss_") >= 0 || 
+         StringFind(name, "EA_TakeProfit_") >= 0 || 
+         StringFind(name, "EA_Entry_") >= 0 ||
+         StringFind(name, "EA_SL_Text_") >= 0 ||
+         StringFind(name, "EA_TP_Text_") >= 0 ||
+         StringFind(name, "EA_Entry_Text_") >= 0) {
+         ObjectDelete(0, name);
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Verificar filtro de spread usando detecção nativa              |
+//+------------------------------------------------------------------+
+bool CheckSpreadFilter() {
+   if(InpMaxSpread <= 0) {
+      spread_status_message = "";
+      return true; // Filtro desabilitado
+   }
+   
+   double current_spread = GetCurrentSpread();
+   
+   if(current_spread <= 0) {
+      RegisterCancelReason("SPREAD INVÁLIDO");
+      return false;
+   }
+   
+   bool spread_ok = (current_spread <= InpMaxSpread);
+   
+   if(!spread_ok) {
+      string unit = is_forex ? "pips" : "pts";
+      RegisterCancelReason("SPREAD ALTO: " + DoubleToString(current_spread, 1) + unit + 
+                          " > " + DoubleToString(InpMaxSpread, 1) + unit);
+      return false;
+   } else {
+      spread_status_message = "";
+   }
+   
+   return true;
+}
+
+//+------------------------------------------------------------------+
+//| Obter spread atual usando função nativa                         |
+//+------------------------------------------------------------------+
+double GetCurrentSpread() {
+   // Método principal: SYMBOL_SPREAD (nativo do MT5)
+   int spread_points = (int)SymbolInfoInteger(_Symbol, SYMBOL_SPREAD);
+   
+   if(spread_points > 0) {
+      if(is_forex) {
+         // Para Forex: converter pontos para pips baseado no número de dígitos
+         int digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
+         if(digits == 5 || digits == 3) {
+            return spread_points / 10.0; // EURUSD (1.12345) → pips
+         } else {
+            return (double)spread_points; // USDJPY (123.45) → pips  
+         }
+      } else {
+         // Para Futures/Stocks: spread direto em pontos
+         return (double)spread_points;
+      }
+   }
+   
+   // Fallback: calcular manualmente se SYMBOL_SPREAD falhar
+   double bid = SymbolInfoDouble(_Symbol, SYMBOL_BID);
+   double ask = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
+   
+   if(bid <= 0 || ask <= 0) return 0.0;
+   
+   if(is_forex) {
+      // Forex: converter para pips
+      double spread_in_points = (ask - bid) / _Point;
+      int digits = (int)SymbolInfoInteger(_Symbol, SYMBOL_DIGITS);
+      if(digits == 5 || digits == 3) {
+         return spread_in_points / 10.0; // Em pips
+      } else {
+         return spread_in_points; // Em pips
+      }
+   } else {
+      // Futures/Stocks: em pontos
+      return (ask - bid) / point_value;
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Verificar sinais de entrada com reset individual                |
+//+------------------------------------------------------------------+
+void CheckEntrySignals() {
+   if(PositionsTotal() > 0) return;
+   
+   if(InpMaxTradesPerDay > 0 && current_day_trades >= InpMaxTradesPerDay) {
+      RegisterCancelReason("LIMITE DIÁRIO: " + IntegerToString(current_day_trades) + "/" + IntegerToString(InpMaxTradesPerDay));
+      return;
+   }
+   
+   if(!CheckSpreadFilter()) {
+      return;
+   }
+   
+   // Verificar dados dos TMAs
+   bool has_tma_data[5];
+   has_tma_data[0] = (tma1_enabled && ArraySize(tma1_bottom) > 2 && ArraySize(tma1_top) > 2);
+   has_tma_data[1] = (tma2_enabled && ArraySize(tma2_bottom) > 2 && ArraySize(tma2_top) > 2);
+   has_tma_data[2] = (tma3_enabled && ArraySize(tma3_bottom) > 2 && ArraySize(tma3_top) > 2);
+   has_tma_data[3] = (tma4_enabled && ArraySize(tma4_bottom) > 2 && ArraySize(tma4_top) > 2);
+   has_tma_data[4] = (tma5_enabled && ArraySize(tma5_bottom) > 2 && ArraySize(tma5_top) > 2);
+   
+   bool any_tma_data = false;
+   for(int i = 0; i < 5; i++) {
+      if(has_tma_data[i]) {
+         any_tma_data = true;
+         break;
+      }
+   }
+   
+   if(!any_tma_data) {
+      RegisterCancelReason("TMA NÃO CARREGADO");
+      return;
+   }
+   
+   double current_close = iClose(_Symbol, PERIOD_CURRENT, 1);
+   double prev_close = iClose(_Symbol, PERIOD_CURRENT, 2);
+   if(current_close <= 0 || prev_close <= 0) {
+      RegisterCancelReason("DADOS DE PREÇO INVÁLIDOS");
+      return;
+   }
+   
+   // LÓGICA COM RESET INDIVIDUAL
+   bool buy_signal = false;
+   bool sell_signal = false;
+   string signal_source = "";
+   
+   // Verificar TMA1
+   if(has_tma_data[0]) {
+      // Sinal de COMPRA: preço rompeu para baixo E TMA1 pode dar sinal de compra
+      if(tma1_can_buy && prev_close >= tma1_bottom[1] && current_close < tma1_bottom[0]) {
+         buy_signal = true;
+         tma1_can_buy = false;  // Bloquear até reset
+         signal_source = "TMA1";
+         Print("SINAL COMPRA: ", signal_source, " rompido para baixo");
+      }
+      // Sinal de VENDA: preço rompeu para cima E TMA1 pode dar sinal de venda
+      else if(tma1_can_sell && prev_close <= tma1_top[1] && current_close > tma1_top[0]) {
+         sell_signal = true;
+         tma1_can_sell = false;  // Bloquear até reset
+         signal_source = "TMA1";
+         Print("SINAL VENDA: ", signal_source, " rompido para cima");
+      }
+   }
+   
+   // Verificar TMA2 (só se não teve sinal do TMA1)
+   if(!buy_signal && !sell_signal && has_tma_data[1]) {
+      if(tma2_can_buy && prev_close >= tma2_bottom[1] && current_close < tma2_bottom[0]) {
+         buy_signal = true;
+         tma2_can_buy = false;
+         signal_source = "TMA2";
+         Print("SINAL COMPRA: ", signal_source, " rompido para baixo");
+      }
+      else if(tma2_can_sell && prev_close <= tma2_top[1] && current_close > tma2_top[0]) {
+         sell_signal = true;
+         tma2_can_sell = false;
+         signal_source = "TMA2";
+         Print("SINAL VENDA: ", signal_source, " rompido para cima");
+      }
+   }
+   
+   // Verificar TMA3
+   if(!buy_signal && !sell_signal && has_tma_data[2]) {
+      if(tma3_can_buy && prev_close >= tma3_bottom[1] && current_close < tma3_bottom[0]) {
+         buy_signal = true;
+         tma3_can_buy = false;
+         signal_source = "TMA3";
+         Print("SINAL COMPRA: ", signal_source, " rompido para baixo");
+      }
+      else if(tma3_can_sell && prev_close <= tma3_top[1] && current_close > tma3_top[0]) {
+         sell_signal = true;
+         tma3_can_sell = false;
+         signal_source = "TMA3";
+         Print("SINAL VENDA: ", signal_source, " rompido para cima");
+      }
+   }
+   
+   // Verificar TMA4
+   if(!buy_signal && !sell_signal && has_tma_data[3]) {
+      if(tma4_can_buy && prev_close >= tma4_bottom[1] && current_close < tma4_bottom[0]) {
+         buy_signal = true;
+         tma4_can_buy = false;
+         signal_source = "TMA4";
+         Print("SINAL COMPRA: ", signal_source, " rompido para baixo");
+      }
+      else if(tma4_can_sell && prev_close <= tma4_top[1] && current_close > tma4_top[0]) {
+         sell_signal = true;
+         tma4_can_sell = false;
+         signal_source = "TMA4";
+         Print("SINAL VENDA: ", signal_source, " rompido para cima");
+      }
+   }
+   
+   // Verificar TMA5
+   if(!buy_signal && !sell_signal && has_tma_data[4]) {
+      if(tma5_can_buy && prev_close >= tma5_bottom[1] && current_close < tma5_bottom[0]) {
+         buy_signal = true;
+         tma5_can_buy = false;
+         signal_source = "TMA5";
+         Print("SINAL COMPRA: ", signal_source, " rompido para baixo");
+      }
+      else if(tma5_can_sell && prev_close <= tma5_top[1] && current_close > tma5_top[0]) {
+         sell_signal = true;
+         tma5_can_sell = false;
+         signal_source = "TMA5";
+         Print("SINAL VENDA: ", signal_source, " rompido para cima");
+      }
+   }
+   
+   // Executar ordem se houver sinal
+   if(buy_signal) {
+      OpenBuyOrder();
+   }
+   else if(sell_signal) {
+      OpenSellOrder();
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Verificar sinais de saída - 5 TMAs                              |
+//+------------------------------------------------------------------+
+void CheckExitSignals() {
+   if(PositionsTotal() == 0) return;
+   
+   bool position_found = false;
+   for(int i = 0; i < PositionsTotal(); i++) {
+      if(position.SelectByIndex(i)) {
+         if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+            position_found = true;
+            break;
+         }
+      }
+   }
+   
+   if(!position_found) return;
+   
+   double current_price = (position.PositionType() == POSITION_TYPE_BUY) ? 
+                         SymbolInfoDouble(_Symbol, SYMBOL_BID) : 
+                         SymbolInfoDouble(_Symbol, SYMBOL_ASK);
+   
+   ENUM_POSITION_TYPE pos_type = position.PositionType();
+   bool should_close = false;
+   
+   if(InpExitAtCenter == ENUM_YES) {
+      double avg_center = 0;
+      int count = 0;
+      
+      if(tma1_enabled && ArraySize(tma1_line) > 0) {
+         avg_center += tma1_line[0];
+         count++;
+      }
+      if(tma2_enabled && ArraySize(tma2_line) > 0) {
+         avg_center += tma2_line[0];
+         count++;
+      }
+      if(tma3_enabled && ArraySize(tma3_line) > 0) {
+         avg_center += tma3_line[0];
+         count++;
+      }
+      if(tma4_enabled && ArraySize(tma4_line) > 0) {
+         avg_center += tma4_line[0];
+         count++;
+      }
+      if(tma5_enabled && ArraySize(tma5_line) > 0) {
+         avg_center += tma5_line[0];
+         count++;
+      }
+      
+      if(count > 0) {
+         avg_center /= count;
+         
+         if(pos_type == POSITION_TYPE_BUY && current_price >= avg_center) {
+            should_close = true;
+            last_exit_reason = "LINHA CENTRAL";
+            last_exit_time = TimeCurrent();
+         } else if(pos_type == POSITION_TYPE_SELL && current_price <= avg_center) {
+            should_close = true;
+            last_exit_reason = "LINHA CENTRAL";
+            last_exit_time = TimeCurrent();
+         }
+      }
+   }
+   
+   if(InpExitAtOpposite == ENUM_YES) {
+      if(pos_type == POSITION_TYPE_BUY) {
+         double min_top = DBL_MAX;
+         
+         if(tma1_enabled && ArraySize(tma1_top) > 0) min_top = MathMin(min_top, tma1_top[0]);
+         if(tma2_enabled && ArraySize(tma2_top) > 0) min_top = MathMin(min_top, tma2_top[0]);
+         if(tma3_enabled && ArraySize(tma3_top) > 0) min_top = MathMin(min_top, tma3_top[0]);
+         if(tma4_enabled && ArraySize(tma4_top) > 0) min_top = MathMin(min_top, tma4_top[0]);
+         if(tma5_enabled && ArraySize(tma5_top) > 0) min_top = MathMin(min_top, tma5_top[0]);
+         
+         if(min_top != DBL_MAX && current_price >= min_top) {
+            should_close = true;
+            last_exit_reason = "BANDA OPOSTA";
+            last_exit_time = TimeCurrent();
+         }
+      } else if(pos_type == POSITION_TYPE_SELL) {
+         double max_bottom = -DBL_MAX;
+         
+         if(tma1_enabled && ArraySize(tma1_bottom) > 0) max_bottom = MathMax(max_bottom, tma1_bottom[0]);
+         if(tma2_enabled && ArraySize(tma2_bottom) > 0) max_bottom = MathMax(max_bottom, tma2_bottom[0]);
+         if(tma3_enabled && ArraySize(tma3_bottom) > 0) max_bottom = MathMax(max_bottom, tma3_bottom[0]);
+         if(tma4_enabled && ArraySize(tma4_bottom) > 0) max_bottom = MathMax(max_bottom, tma4_bottom[0]);
+         if(tma5_enabled && ArraySize(tma5_bottom) > 0) max_bottom = MathMax(max_bottom, tma5_bottom[0]);
+         
+         if(max_bottom != -DBL_MAX && current_price <= max_bottom) {
+            should_close = true;
+            last_exit_reason = "BANDA OPOSTA";
+            last_exit_time = TimeCurrent();
+         }
+      }
+   }
+   
+   if(should_close) {
+      ClosePosition();
+   }
+}
+
+//+------------------------------------------------------------------+
+//| V1.07: Normalizar preço com detecção inteligente               |
+//+------------------------------------------------------------------+
+double NormalizePrice(double price) {
+   // Detectar se é WIN@ ou variante
+   string symbol_upper = _Symbol;
+   StringToUpper(symbol_upper);
+   
+   // REGRA ESPECIAL: WN$ (ajustado) usa tick 1.0
+   if(StringFind(symbol_upper, "WN$") >= 0 || 
+      StringFind(symbol_upper, "WN@") >= 0) {
+      // WN$ ajustado - normalizar para inteiros
+      return NormalizeDouble(MathRound(price), 0);
+   }
+   
+   // REGRA ESPECIAL: WIN padrão usa tick 5.0
+   if(StringFind(symbol_upper, "WIN") >= 0) {
+      // WIN padrão - normalizar para múltiplos de 5
+      return NormalizeDouble(MathRound(price / 5.0) * 5.0, 0);
+   }
+   
+   // Outros símbolos: usar tick size detectado
+   if(auto_tick_size > 0) {
+      double normalized = MathRound(price / auto_tick_size) * auto_tick_size;
+      return NormalizeDouble(normalized, _Digits);
+   }
+   
+   // Fallback
+   return NormalizeDouble(MathRound(price / _Point) * _Point, _Digits);
+}
+
+//+------------------------------------------------------------------+
+//| Abrir ordem de compra                                           |
+//+------------------------------------------------------------------+
+void OpenBuyOrder() {
+   double price = NormalizePrice(SymbolInfoDouble(_Symbol, SYMBOL_ASK));
+   
+   if(!is_forex && price <= 0) {
+      price = NormalizePrice(SymbolInfoDouble(_Symbol, SYMBOL_BID));
+   }
+   
+   if(price <= 0) {
+      RegisterCancelReason("PREÇO DE ENTRADA INVÁLIDO");
+      return;
+   }
+   
+   double sl = CalculateStopLoss(POSITION_TYPE_BUY, price);
+   double tp = CalculateTakeProfit(POSITION_TYPE_BUY, price);
+   
+   // Validação final antes de enviar ordem
+   if(!ValidatePrice(price, "ENTRY") || 
+      !ValidatePrice(sl, "SL") || 
+      !ValidatePrice(tp, "TP")) {
+      
+      Print("ERRO: Preços não normalizados corretamente!");
+      Print("Entry: ", price, " | SL: ", sl, " | TP: ", tp);
+      
+      // Tentar corrigir
+      price = NormalizePrice(price);
+      sl = NormalizePrice(sl);
+      tp = NormalizePrice(tp);
+      
+      Print("Corrigido para:");
+      Print("Entry: ", price, " | SL: ", sl, " | TP: ", tp);
+   }
+   
+   // DEBUG para ativos com tick size especial
+   if(auto_tick_size != _Point) {
+      Print("COMPRA ", _Symbol, ": Preço=", price, " SL=", sl, " TP=", tp);
+      Print("Tick Size=", auto_tick_size, " | WIN Ajustado: ", is_win_adjusted ? "SIM" : "NÃO");
+   }
+   
+   if(trade.Buy(lot_size_adjusted, _Symbol, price, sl, tp, "TMA Swing Buy")) {
+      current_day_trades++;
+      last_trade_time = TimeCurrent();
+      last_cancel_reason = "";  // Limpar alertas após entrada bem-sucedida
+      LoadPersistentStats();
+      Sleep(100);
+      DrawStopTakeProfitLines();
+      UpdatePanel();
+   } else {
+      RegisterCancelReason("ERRO DO BROKER: " + IntegerToString(trade.ResultRetcode()));
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Abrir ordem de venda                                            |
+//+------------------------------------------------------------------+
+void OpenSellOrder() {
+   double price = NormalizePrice(SymbolInfoDouble(_Symbol, SYMBOL_BID));
+   
+   if(!is_forex && price <= 0) {
+      price = NormalizePrice(SymbolInfoDouble(_Symbol, SYMBOL_ASK));
+   }
+   
+   if(price <= 0) {
+      RegisterCancelReason("PREÇO DE ENTRADA INVÁLIDO");
+      return;
+   }
+   
+   double sl = CalculateStopLoss(POSITION_TYPE_SELL, price);
+   double tp = CalculateTakeProfit(POSITION_TYPE_SELL, price);
+   
+   // Validação final antes de enviar ordem
+   if(!ValidatePrice(price, "ENTRY") || 
+      !ValidatePrice(sl, "SL") || 
+      !ValidatePrice(tp, "TP")) {
+      
+      Print("ERRO: Preços não normalizados corretamente!");
+      Print("Entry: ", price, " | SL: ", sl, " | TP: ", tp);
+      
+      // Tentar corrigir
+      price = NormalizePrice(price);
+      sl = NormalizePrice(sl);
+      tp = NormalizePrice(tp);
+      
+      Print("Corrigido para:");
+      Print("Entry: ", price, " | SL: ", sl, " | TP: ", tp);
+   }
+   
+   // DEBUG para ativos com tick size especial
+   if(auto_tick_size != _Point) {
+      Print("VENDA ", _Symbol, ": Preço=", price, " SL=", sl, " TP=", tp);
+      Print("Tick Size=", auto_tick_size, " | WIN Ajustado: ", is_win_adjusted ? "SIM" : "NÃO");
+   }
+   
+   if(trade.Sell(lot_size_adjusted, _Symbol, price, sl, tp, "TMA Swing Sell")) {
+      current_day_trades++;
+      last_trade_time = TimeCurrent();
+      last_cancel_reason = "";  // Limpar alertas após entrada bem-sucedida
+      LoadPersistentStats();
+      Sleep(100);
+      DrawStopTakeProfitLines();
+      UpdatePanel();
+   } else {
+      RegisterCancelReason("ERRO DO BROKER: " + IntegerToString(trade.ResultRetcode()));
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Fechar posição                                                  |
+//+------------------------------------------------------------------+
+void ClosePosition() {
+   if(trade.PositionClose(_Symbol)) {
+      Sleep(200);
+      DeleteStopTakeProfitLines();
+      LoadPersistentStats();
+      UpdatePanel();
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Calcular Stop Loss com conversão correta                        |
+//+------------------------------------------------------------------+
+double CalculateStopLoss(ENUM_POSITION_TYPE type, double price) {
+   if(InpStopLoss <= 0) return 0;
+   
+   double sl_distance;
+   
+   if(is_forex) {
+      // FOREX: Ajuste correto para pips
+      int digits = _Digits;
+      
+      if(digits == 5 || digits == 3) {
+         // 5 dígitos: Input 500 = 50 pips = 0.0050
+         sl_distance = (InpStopLoss * _Point);  // 500 * 0.00001 = 0.00500
+      } else {
+         // 4 dígitos: Input já em pips
+         sl_distance = InpStopLoss * _Point;
+      }
+   } else {
+      // FUTURES/STOCKS: pontos diretos
+      sl_distance = InpStopLoss * _Point;
+   }
+   
+   double result;
+   if(type == POSITION_TYPE_BUY) {
+      result = price - sl_distance;
+   } else {
+      result = price + sl_distance;
+   }
+   
+   // Verificar nível mínimo do broker
+   double min_stop_level = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point;
+   if(min_stop_level > 0) {
+      if(type == POSITION_TYPE_BUY) {
+         double min_sl_price = price - min_stop_level;
+         if(result > min_sl_price) {
+            result = min_sl_price;
+         }
+      } else {
+         double min_sl_price = price + min_stop_level;
+         if(result < min_sl_price) {
+            result = min_sl_price;
+         }
+      }
+   }
+   
+   return NormalizePrice(result);  // IMPORTANTE: Normalizar para tick size correto
+}
+
+//+------------------------------------------------------------------+
+//| Calcular Take Profit com conversão correta                      |
+//+------------------------------------------------------------------+
+double CalculateTakeProfit(ENUM_POSITION_TYPE type, double price) {
+   if(InpTakeProfit <= 0) return 0;
+   
+   double tp_distance;
+   
+   if(is_forex) {
+      // FOREX: Ajuste correto para pips
+      int digits = _Digits;
+      
+      if(digits == 5 || digits == 3) {
+         // 5 dígitos: Input 1000 = 100 pips = 0.0100
+         tp_distance = (InpTakeProfit * _Point);  // 1000 * 0.00001 = 0.01000
+      } else {
+         // 4 dígitos: Input já em pips
+         tp_distance = InpTakeProfit * _Point;
+      }
+   } else {
+      // FUTURES/STOCKS: pontos diretos
+      tp_distance = InpTakeProfit * _Point;
+   }
+   
+   double result;
+   if(type == POSITION_TYPE_BUY) {
+      result = price + tp_distance;
+   } else {
+      result = price - tp_distance;
+   }
+   
+   // Verificar nível mínimo do broker
+   double min_stop_level = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * _Point;
+   if(min_stop_level > 0) {
+      if(type == POSITION_TYPE_BUY) {
+         double min_tp_price = price + min_stop_level;
+         if(result < min_tp_price) {
+            result = min_tp_price;
+         }
+      } else {
+         double min_tp_price = price - min_stop_level;
+         if(result > min_tp_price) {
+            result = min_tp_price;
+         }
+      }
+   }
+   
+   return NormalizePrice(result);  // IMPORTANTE: Normalizar para tick size correto
+}
+
+//+------------------------------------------------------------------+
+//| Verificar novo dia                                              |
+//+------------------------------------------------------------------+
+void CheckNewDay() {
+   datetime today = StringToTime(TimeToString(TimeCurrent(), TIME_DATE));
+   
+   if(current_day != today) {
+      current_day = today;
+      current_day_trades = 0;
+      LoadPersistentStats();
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Verificar gerenciamento de risco diário                         |
+//+------------------------------------------------------------------+
+bool CheckDailyRiskManagement() {
+   double current_profit = AccountInfoDouble(ACCOUNT_PROFIT);
+   
+   if(InpDailyProfitTarget > 0 && current_profit >= InpDailyProfitTarget) {
+      if(PositionsTotal() > 0) ClosePosition();
+      RegisterCancelReason("META DIÁRIA ATINGIDA: " + DoubleToString(current_profit, 2));
+      return false;
+   }
+   
+   if(InpDailyLossLimit < 0 && current_profit <= InpDailyLossLimit) {
+      if(PositionsTotal() > 0) ClosePosition();
+      RegisterCancelReason("STOP DIÁRIO ATINGIDO: " + DoubleToString(current_profit, 2));
+      return false;
+   }
+   
+   return true;
+}
+
+//+------------------------------------------------------------------+
+//| Verificar se horário permite negociação                         |
+//+------------------------------------------------------------------+
+bool IsTradeTimeAllowed() {
+   if(InpStartTime == "" || InpEndTime == "") return true;
+   
+   datetime current_time = TimeCurrent();
+   MqlDateTime dt;
+   TimeToStruct(current_time, dt);
+   
+   if(!IsTradeDayAllowed(dt.day_of_week)) {
+      RegisterCancelReason("DIA NÃO PERMITIDO");
+      return false;
+   }
+   
+   string current_time_str = StringFormat("%02d:%02d", dt.hour, dt.min);
+   
+   bool time_allowed;
+   if(InpStartTime <= InpEndTime) {
+      time_allowed = (current_time_str >= InpStartTime && current_time_str <= InpEndTime);
+   } else {
+      time_allowed = (current_time_str >= InpStartTime || current_time_str <= InpEndTime);
+   }
+   
+   if(!time_allowed) {
+      RegisterCancelReason("FORA DO HORÁRIO: " + current_time_str);
+   }
+   
+   return time_allowed;
+}
+
+//+------------------------------------------------------------------+
+//| Verificar se dia permite negociação                             |
+//+------------------------------------------------------------------+
+bool IsTradeDayAllowed(int day_of_week) {
+   switch(day_of_week) {
+      case 0: return (InpTradeSunday == ENUM_YES);
+      case 1: return (InpTradeMonday == ENUM_YES);
+      case 2: return (InpTradeTuesday == ENUM_YES);
+      case 3: return (InpTradeWednesday == ENUM_YES);
+      case 4: return (InpTradeThursday == ENUM_YES);
+      case 5: return (InpTradeFriday == ENUM_YES);
+      case 6: return (InpTradeSaturday == ENUM_YES);
+   }
+   return false;
+}
+
+//+------------------------------------------------------------------+
+//| Verificar fechamento forçado                                    |
+//+------------------------------------------------------------------+
+void CheckForceClose() {
+   if(InpCloseTime == "" || PositionsTotal() == 0) return;
+   
+   MqlDateTime dt;
+   TimeToStruct(TimeCurrent(), dt);
+   string current_time_str = StringFormat("%02d:%02d", dt.hour, dt.min);
+   
+   if(current_time_str >= InpCloseTime) {
+      last_exit_reason = "HORÁRIO FECHAMENTO";
+      last_exit_time = TimeCurrent();
+      ClosePosition();
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Criar painel otimizado                                          |
+//+------------------------------------------------------------------+
+void CreatePanel() {
+   // Layout otimizado - tamanho ajustado para incluir última saída
+   int panel_width = 480;    
+   int panel_height = 385;   // AUMENTADO para incluir última saída
+   int x = 10;
+   int y = 30;
+   
+   // Fundo principal
+   ObjectCreate(0, "Panel_Background", OBJ_RECTANGLE_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_XDISTANCE, x);
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_YDISTANCE, y);
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_XSIZE, panel_width);
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_YSIZE, panel_height);
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_BGCOLOR, C'25,25,25');
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_BORDER_COLOR, C'70,130,180');
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_BORDER_TYPE, BORDER_FLAT);
+   ObjectSetInteger(0, "Panel_Background", OBJPROP_WIDTH, 2);
+   
+   // Header com espaçamento corrigido
+   CreateLabel("Panel_Title", "ROBÔ TMA v1.07", x + 10, y + 8, clrGold, 11, "Arial Bold");
+   CreateLabel("Panel_Copyright", "© PrimeBot 2025", x + 150, y + 8, clrSilver, 8, "Arial");
+   
+   // Criar botões SEMPRE
+   CreateButtonsOptimized();
+   
+   // Forçar redraw
+   ChartRedraw(0);
+   Print("Painel criado - Sistema de alertas ativo!");
+}
+
+//+------------------------------------------------------------------+
+//| Criar botões AJUSTADOS ao tamanho do painel                     |
+//+------------------------------------------------------------------+
+void CreateButtonsOptimized() {
+   int x = 50;
+   int y = 335; // AJUSTADO para painel maior com última saída
+   int button_width = 130;
+   int button_height = 35;
+   int button_gap = 40;
+   
+   // Deletar botões existentes primeiro
+   ObjectDelete(0, "Panel_Button_OnOff");
+   ObjectDelete(0, "Panel_Button_Zero");
+   ObjectDelete(0, "Panel_Button_Update");
+   
+   // BOTÃO ON/OFF
+   if(ObjectCreate(0, "Panel_Button_OnOff", OBJ_BUTTON, 0, 0, 0)) {
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_XDISTANCE, x);
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_YDISTANCE, y);
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_XSIZE, button_width);
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_YSIZE, button_height);
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_BGCOLOR, ea_enabled ? C'0,120,0' : C'120,0,0');
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_BORDER_COLOR, clrWhite);
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_COLOR, clrWhite);
+      ObjectSetString(0, "Panel_Button_OnOff", OBJPROP_TEXT, ea_enabled ? "EA: LIGADO" : "EA: DESLIGADO");
+      ObjectSetString(0, "Panel_Button_OnOff", OBJPROP_FONT, "Arial Bold");
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_FONTSIZE, 10);
+      ObjectSetInteger(0, "Panel_Button_OnOff", OBJPROP_STATE, false);
+   }
+   
+   // BOTÃO ZERAR
+   if(ObjectCreate(0, "Panel_Button_Zero", OBJ_BUTTON, 0, 0, 0)) {
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_CORNER, CORNER_LEFT_UPPER);
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_XDISTANCE, x + button_width + button_gap);
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_YDISTANCE, y);
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_XSIZE, button_width);
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_YSIZE, button_height);
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_BGCOLOR, C'80,80,80');
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_BORDER_COLOR, clrWhite);
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_COLOR, clrWhite);
+      ObjectSetString(0, "Panel_Button_Zero", OBJPROP_TEXT, "ZERAR POSIÇÃO");
+      ObjectSetString(0, "Panel_Button_Zero", OBJPROP_FONT, "Arial Bold");
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_FONTSIZE, 10);
+      ObjectSetInteger(0, "Panel_Button_Zero", OBJPROP_STATE, false);
+   }
+   
+   button_objects_created = true;
+   Print("=== BOTÕES AJUSTADOS COM SISTEMA DE ALERTAS ===");
+}
+
+//+------------------------------------------------------------------+
+//| Criar label                                                     |
+//+------------------------------------------------------------------+
+void CreateLabel(string name, string text, int x, int y, color clr, int size, string font) {
+   ObjectCreate(0, name, OBJ_LABEL, 0, 0, 0);
+   ObjectSetInteger(0, name, OBJPROP_CORNER, CORNER_LEFT_UPPER);
+   ObjectSetInteger(0, name, OBJPROP_XDISTANCE, x);
+   ObjectSetInteger(0, name, OBJPROP_YDISTANCE, y);
+   ObjectSetString(0, name, OBJPROP_TEXT, text);
+   ObjectSetInteger(0, name, OBJPROP_COLOR, clr);
+   ObjectSetInteger(0, name, OBJPROP_FONTSIZE, size);
+   ObjectSetString(0, name, OBJPROP_FONT, font);
+}
+
+//+------------------------------------------------------------------+
+//| Atualizar painel COM SISTEMA DE ALERTAS E ÚLTIMA SAÍDA         |
+//+------------------------------------------------------------------+
+void UpdatePanel() {
+   // === ALERTA DE CANCELAMENTO NO TOPO ===
+   int alert_x = 25;
+   int alert_y = 55;
+   
+   if(last_cancel_reason != "" && (TimeCurrent() - last_cancel_time) < 300) { // 5 minutos
+      int cancel_seconds = (int)(TimeCurrent() - last_cancel_time);
+      string cancel_text;
+      
+      if(cancel_seconds < 60) {
+         cancel_text = "CANCELADO: " + last_cancel_reason + " (" + IntegerToString(cancel_seconds) + "s)";
+      } else {
+         int cancel_minutes = cancel_seconds / 60;
+         cancel_text = "CANCELADO: " + last_cancel_reason + " (" + IntegerToString(cancel_minutes) + "min)";
+      }
+      
+      CreateLabel("Panel_Cancel_Alert", cancel_text, alert_x, alert_y, clrOrange, 9, "Arial Bold");
+   } else {
+      ObjectDelete(0, "Panel_Cancel_Alert");
+   }
+   
+   // === ÚLTIMA SAÍDA (V1.07 IMPLEMENTADA) ===
+   if(last_exit_reason != "" && (TimeCurrent() - last_exit_time) < 86400) { // Mostra por 24 horas
+      int exit_seconds = (int)(TimeCurrent() - last_exit_time);
+      string exit_text = "ÚLTIMA SAÍDA: " + last_exit_reason;
+      
+      if(exit_seconds < 60) {
+         exit_text += " (" + IntegerToString(exit_seconds) + "s atrás)";
+      } else if(exit_seconds < 3600) {
+         int exit_minutes = exit_seconds / 60;
+         exit_text += " (" + IntegerToString(exit_minutes) + "min atrás)";
+      } else {
+         int exit_hours = exit_seconds / 3600;
+         exit_text += " (" + IntegerToString(exit_hours) + "h atrás)";
+      }
+      
+      color exit_color = clrWhite;
+      if(last_exit_reason == "STOP LOSS") exit_color = clrRed;
+      else if(last_exit_reason == "TAKE PROFIT") exit_color = clrLimeGreen;
+      else if(last_exit_reason == "LINHA CENTRAL" || last_exit_reason == "BANDA OPOSTA") exit_color = clrYellow;
+      else if(last_exit_reason == "HORÁRIO FECHAMENTO") exit_color = clrOrange;
+      else if(last_exit_reason == "MANUAL (USUÁRIO)") exit_color = clrCyan;
+      
+      CreateLabel("Last_Exit_Info", exit_text, 25, 70, exit_color, 9, "Arial Bold");
+   } else {
+      ObjectDelete(0, "Last_Exit_Info");
+   }
+   
+   // === COLUNA ESQUERDA ===
+   int col1_x = 25;  // Coluna esquerda
+   int y1 = 100;      // Y inicial AJUSTADO para dar espaço para última saída
+   int line_height = 16; // Espaçamento 
+   int section_gap = 12; // Gap entre seções
+   
+   // MENSAL
+   CreateLabel("Monthly_Header", "=== MENSAL ===", col1_x, y1, clrDeepSkyBlue, 9, "Arial Bold");
+   y1 += line_height + 3;
+   
+   color monthly_color = (monthly_profit >= 0) ? clrLimeGreen : clrRed;
+   string monthly_symbol = (monthly_profit >= 0) ? "+" : "";
+   CreateLabel("Monthly_Profit", "Lucro: " + monthly_symbol + DoubleToString(monthly_profit, 2), col1_x, y1, monthly_color, 8, "Arial");
+   y1 += line_height;
+   
+   CreateLabel("Monthly_Trades", "Trades: " + IntegerToString(monthly_trades), col1_x, y1, clrWhite, 8, "Arial");
+   y1 += line_height + section_gap;
+   
+   // TOTAL
+   CreateLabel("Total_Header", "=== TOTAL ===", col1_x, y1, clrOrange, 9, "Arial Bold");
+   y1 += line_height + 3;
+   
+   color total_color = (total_profit >= 0) ? clrLimeGreen : clrRed;
+   string total_symbol = (total_profit >= 0) ? "+" : "";
+   CreateLabel("Total_Profit", "Lucro Total: " + total_symbol + DoubleToString(total_profit, 2), col1_x, y1, total_color, 8, "Arial");
+   y1 += line_height;
+   
+   CreateLabel("Total_Trades", "Total: " + IntegerToString(total_trades) + " trades", col1_x, y1, clrWhite, 8, "Arial");
+   y1 += line_height + section_gap;
+   
+   // CONTA
+   CreateLabel("Balance_Header", "=== CONTA ===", col1_x, y1, clrYellow, 9, "Arial Bold");
+   y1 += line_height + 3;
+   
+   double balance = AccountInfoDouble(ACCOUNT_BALANCE);
+   double equity = AccountInfoDouble(ACCOUNT_EQUITY);
+   CreateLabel("Balance", "Saldo: " + DoubleToString(balance, 2), col1_x, y1, clrWhite, 8, "Arial");
+   y1 += line_height;
+   
+   CreateLabel("Equity", "Patrimônio: " + DoubleToString(equity, 2), col1_x, y1, clrWhite, 8, "Arial");
+   y1 += line_height;
+   
+   // P&L atual se diferente de zero
+   double current_pl = equity - balance;
+   if(MathAbs(current_pl) > 0.01) {
+      color pl_color = (current_pl >= 0) ? clrLimeGreen : clrRed;
+      string pl_symbol = (current_pl >= 0) ? "+" : "";
+      CreateLabel("Current_PL", "P&L: " + pl_symbol + DoubleToString(current_pl, 2), col1_x, y1, pl_color, 8, "Arial");
+   } else {
+      ObjectDelete(0, "Current_PL");
+   }
+   
+   // === COLUNA DIREITA ===
+   int col2_x = 270; // Coluna direita  
+   int y2 = 55;      // Y inicial
+   
+   // STATUS (dinâmico)
+   CreateLabel("Status_Header", "=== STATUS ===", col2_x, y2, clrCyan, 9, "Arial Bold");
+   y2 += 18;
+   
+   bool market_active = IsMarketActiveAdvanced();
+   string status = GetCurrentStatus(market_active);
+   color status_color = GetStatusColor(market_active);
+   
+   CreateLabel("Current_Status", status, col2_x, y2, status_color, 8, "Arial");
+   y2 += 16;
+   
+   // === SPREAD ===
+   double current_spread = GetCurrentSpread();
+   string spread_unit = is_forex ? "pips" : "pts";
+   string spread_display = "Spread: " + DoubleToString(current_spread, 1) + " " + spread_unit;
+   
+   color spread_color;
+   
+   if(InpMaxSpread <= 0) {
+      // Filtro desabilitado
+      spread_display += " (DESAB.)";
+      spread_color = clrGray;
+   } else {
+      // Filtro ativo - determinar cor
+      spread_color = (current_spread <= InpMaxSpread) ? clrLimeGreen : clrRed;
+   }
+   
+   CreateLabel("Current_Spread", spread_display, col2_x, y2, spread_color, 8, "Arial");
+   y2 += 16;
+   
+   // === TICK SIZE (V1.07) ===
+   string tick_info = "Tick Size: " + DoubleToString(auto_tick_size, _Digits);
+   if(is_win_adjusted) {
+      tick_info += " (WN$ AJUSTADO)";
+   }
+   CreateLabel("Tick_Size_Info", tick_info, col2_x, y2, clrCyan, 8, "Arial");
+   y2 += 16;
+   
+   // === TMA ===
+   y2 += 8; // Gap extra antes do TMA
+   CreateLabel("TMA_Header", "=== TMA ===", col2_x, y2, clrGold, 9, "Arial Bold");
+   y2 += 18;
+   DisplayTMAStatusFixed(col2_x, y2);
+   
+   // === POSIÇÃO ===
+   y2 += 45; // Gap maior antes da seção de posição
+   if(CountEAPositions() > 0) {
+      CreateLabel("Position_Header", "=== POSIÇÃO ===", col2_x, y2, clrMagenta, 9, "Arial Bold");
+      DisplayPositionInfoFixed(col2_x, y2 + 18);
+   } else {
+      // Deletar objetos de posição se não há posições
+      string pos_objects[] = {"Position_Header", "Position_Type", "Position_Volume", "Position_SL", 
+                             "Position_TP", "Position_PL", "Position_Duration"};
+      for(int i = 0; i < ArraySize(pos_objects); i++) {
+         ObjectDelete(0, pos_objects[i]);
+      }
+   }
+   
+   // Status de carregamento (se necessário)
+   if(!tma_calculation_ready) {
+      int available_bars = Bars(_Symbol, PERIOD_CURRENT);
+      CreateLabel("Loading_Status", "Carregando: " + IntegerToString(available_bars) + " barras", col2_x, 280, clrYellow, 8, "Arial");
+   } else {
+      ObjectDelete(0, "Loading_Status");
+   }
+   
+   // Recriar botões se necessário
+   if(!button_objects_created || ObjectFind(0, "Panel_Button_OnOff") < 0) {
+      CreateButtonsOptimized();
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Obter status atual de forma compacta                            |
+//+------------------------------------------------------------------+
+string GetCurrentStatus(bool market_active) {
+   int ea_positions = CountEAPositions();
+   
+   if(ea_positions > 0) {
+      return market_active ? "EM POSIÇÃO" : "POSIÇÃO (Mercado Fechado)";
+   }
+   
+   if(!market_active) {
+      return market_type + " (FECHADO)";
+   }
+   
+   if(!ea_enabled) return "EA DESLIGADO";
+   if(!tma_calculation_ready) return "CARREGANDO...";
+   if(is_strategy_tester) return "BACKTESTING";
+   
+   return "AGUARDANDO SINAL";
+}
+
+//+------------------------------------------------------------------+
+//| Obter cor do status                                             |
+//+------------------------------------------------------------------+
+color GetStatusColor(bool market_active) {
+   int ea_positions = CountEAPositions();
+   
+   if(ea_positions > 0) return clrOrange;
+   if(!market_active) return clrGray;
+   if(!ea_enabled) return clrRed;
+   if(!tma_calculation_ready) return clrYellow;
+   if(is_strategy_tester) return clrCyan;
+   
+   return clrLimeGreen;
+}
+
+//+------------------------------------------------------------------+
+//| Contar posições do EA                                           |
+//+------------------------------------------------------------------+
+int CountEAPositions() {
+   int count = 0;
+   for(int i = 0; i < PositionsTotal(); i++) {
+      if(position.SelectByIndex(i)) {
+         if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+            count++;
+         }
+      }
+   }
+   return count;
+}
+
+//+------------------------------------------------------------------+
+//| Mostrar status TMA - POSIÇÃO FIXA                               |
+//+------------------------------------------------------------------+
+void DisplayTMAStatusFixed(int x, int y) {
+   string tma_status = "";
+   color tma_color = clrGray;
+   
+   // Mostrar apenas TMAs ativos em linha única
+   if(tma1_enabled && ArraySize(tma1_colors) > 0) {
+      tma_status += "TMA1:";
+      if(tma1_colors[0] == 0) { tma_status += "↑ "; tma_color = InpTMA1_ColorUp; }
+      else if(tma1_colors[0] == 1) { tma_status += "↓ "; tma_color = InpTMA1_ColorDown; }
+      else { tma_status += "→ "; tma_color = InpTMA1_ColorNeutral; }
+   }
+   
+   if(tma2_enabled && ArraySize(tma2_colors) > 0) {
+      tma_status += "TMA2:";
+      if(tma2_colors[0] == 0) tma_status += "↑ ";
+      else if(tma2_colors[0] == 1) tma_status += "↓ ";
+      else tma_status += "→ ";
+   }
+   
+   if(tma3_enabled && ArraySize(tma3_colors) > 0) {
+      tma_status += "TMA3:";
+      if(tma3_colors[0] == 0) tma_status += "↑ ";
+      else if(tma3_colors[0] == 1) tma_status += "↓ ";
+      else tma_status += "→ ";
+   }
+   
+   if(tma4_enabled && ArraySize(tma4_colors) > 0) {
+      tma_status += "TMA4:";
+      if(tma4_colors[0] == 0) tma_status += "↑ ";
+      else if(tma4_colors[0] == 1) tma_status += "↓ ";
+      else tma_status += "→ ";
+   }
+   
+   if(tma5_enabled && ArraySize(tma5_colors) > 0) {
+      tma_status += "TMA5:";
+      if(tma5_colors[0] == 0) tma_status += "↑ ";
+      else if(tma5_colors[0] == 1) tma_status += "↓ ";
+      else tma_status += "→ ";
+   }
+   
+   if(tma_status == "") tma_status = "Carregando TMAs...";
+   
+   CreateLabel("TMA_Status", tma_status, x, y, tma_color, 8, "Arial");
+   y += 16;
+   
+   // Estado do preço
+   string price_state = "";
+   color state_color = clrWhite;
+   switch(current_price_state) {
+      case STATE_ABOVE_TMA: price_state = "Preço: ACIMA"; state_color = clrOrange; break;
+      case STATE_INSIDE_TMA: price_state = "Preço: DENTRO"; state_color = clrYellow; break;
+      case STATE_BELOW_TMA: price_state = "Preço: ABAIXO"; state_color = clrDeepSkyBlue; break;
+      default: price_state = "Preço: Analisando..."; state_color = clrGray; break;
+   }
+   CreateLabel("Price_State", price_state, x, y, state_color, 8, "Arial");
+}
+
+//+------------------------------------------------------------------+
+//| Mostrar info da posição - POSIÇÃO FIXA                          |
+//+------------------------------------------------------------------+
+void DisplayPositionInfoFixed(int x, int y) {
+   // Verificar se há posições do EA
+   bool found_position = false;
+   for(int i = 0; i < PositionsTotal(); i++) {
+      if(position.SelectByIndex(i)) {
+         if(position.Symbol() == _Symbol && position.Magic() == EA_MAGIC_NUMBER) {
+            found_position = true;
+            
+            // Tipo da posição
+            string pos_type = (position.PositionType() == POSITION_TYPE_BUY) ? "COMPRA" : "VENDA";
+            CreateLabel("Position_Type", "Tipo: " + pos_type, x, y, clrCyan, 8, "Arial");
+            y += 16;
+            
+            // Volume
+            double pos_volume = position.Volume();
+            CreateLabel("Position_Volume", "Volume: " + DoubleToString(pos_volume, 2) + " lotes", x, y, clrCyan, 8, "Arial");
+            y += 16;
+            
+            // Stop Loss (SE CONFIGURADO)
+            double pos_sl = position.StopLoss();
+            if(pos_sl > 0) {
+               CreateLabel("Position_SL", "Stop Loss: " + DoubleToString(pos_sl, _Digits), x, y, clrRed, 8, "Arial");
+               y += 16;
+            } else {
+               ObjectDelete(0, "Position_SL");
+            }
+            
+            // Take Profit (SE CONFIGURADO)  
+            double pos_tp = position.TakeProfit();
+            if(pos_tp > 0) {
+               CreateLabel("Position_TP", "Take Profit: " + DoubleToString(pos_tp, _Digits), x, y, clrLimeGreen, 8, "Arial");
+               y += 16;
+            } else {
+               ObjectDelete(0, "Position_TP");
+            }
+            
+            // P&L
+            double pos_profit = position.Profit();
+            color pos_color = (pos_profit >= 0) ? clrLimeGreen : clrRed;
+            string pos_symbol = (pos_profit >= 0) ? "+" : "";
+            CreateLabel("Position_PL", "P&L: " + pos_symbol + DoubleToString(pos_profit, 2), x, y, pos_color, 8, "Arial");
+            y += 16;
+            
+            // Duração
+            int duration_hours = (int)((TimeCurrent() - position.Time()) / 3600);
+            string duration_text = "";
+            if(duration_hours >= 24) {
+               int days = duration_hours / 24;
+               int hours = duration_hours % 24;
+               duration_text = IntegerToString(days) + "d " + IntegerToString(hours) + "h";
+            } else {
+               duration_text = IntegerToString(duration_hours) + "h";
+            }
+            CreateLabel("Position_Duration", "Duração: " + duration_text, x, y, clrWhite, 8, "Arial");
+            
+            break;
+         }
+      }
+   }
+   
+   if(!found_position) {
+      // Deletar objetos se não há posições
+      string pos_objects[] = {"Position_Type", "Position_Volume", "Position_SL", 
+                             "Position_TP", "Position_PL", "Position_Duration"};
+      for(int i = 0; i < ArraySize(pos_objects); i++) {
+         ObjectDelete(0, pos_objects[i]);
+      }
+   }
+}
+
+//+------------------------------------------------------------------+
+//| Atualizar estado do preço em relação ao TMA                     |
+//+------------------------------------------------------------------+
+void UpdatePriceState() {
+   if(!tma_calculation_ready) {
+      current_price_state = STATE_UNKNOWN;
+      return;
+   }
+   
+   double current_price = iClose(_Symbol, PERIOD_CURRENT, 0);
+   if(current_price <= 0) return;
+   
+   // Verificar posição do preço em relação aos TMAs habilitados
+   bool above_any_tma = false;
+   bool below_any_tma = false;
+   bool inside_any_tma = false;
+   
+   // Verificar TMA1 se habilitado
+   if(tma1_enabled && ArraySize(tma1_top) > 0 && ArraySize(tma1_bottom) > 0) {
+      if(current_price > tma1_top[0]) {
+         above_any_tma = true;
+      } else if(current_price < tma1_bottom[0]) {
+         below_any_tma = true;
+      } else if(current_price >= tma1_bottom[0] && current_price <= tma1_top[0]) {
+         inside_any_tma = true;
+      }
+   }
+   
+   // Verificar TMA2 se habilitado
+   if(tma2_enabled && ArraySize(tma2_top) > 0 && ArraySize(tma2_bottom) > 0) {
+      if(current_price > tma2_top[0]) {
+         above_any_tma = true;
+      } else if(current_price < tma2_bottom[0]) {
+         below_any_tma = true;
+      } else if(current_price >= tma2_bottom[0] && current_price <= tma2_top[0]) {
+         inside_any_tma = true;
+      }
+   }
+   
+   // Verificar TMA3 se habilitado
+   if(tma3_enabled && ArraySize(tma3_top) > 0 && ArraySize(tma3_bottom) > 0) {
+      if(current_price > tma3_top[0]) {
+         above_any_tma = true;
+      } else if(current_price < tma3_bottom[0]) {
+         below_any_tma = true;
+      } else if(current_price >= tma3_bottom[0] && current_price <= tma3_top[0]) {
+         inside_any_tma = true;
+      }
+   }
+   
+   // Verificar TMA4 se habilitado
+   if(tma4_enabled && ArraySize(tma4_top) > 0 && ArraySize(tma4_bottom) > 0) {
+      if(current_price > tma4_top[0]) {
+         above_any_tma = true;
+      } else if(current_price < tma4_bottom[0]) {
+         below_any_tma = true;
+      } else if(current_price >= tma4_bottom[0] && current_price <= tma4_top[0]) {
+         inside_any_tma = true;
+      }
+   }
+   
+   // Verificar TMA5 se habilitado
+   if(tma5_enabled && ArraySize(tma5_top) > 0 && ArraySize(tma5_bottom) > 0) {
+      if(current_price > tma5_top[0]) {
+         above_any_tma = true;
+      } else if(current_price < tma5_bottom[0]) {
+         below_any_tma = true;
+      } else if(current_price >= tma5_bottom[0] && current_price <= tma5_top[0]) {
+         inside_any_tma = true;
+      }
+   }
+   
+   // Determinar estado baseado na análise
+   previous_price_state = current_price_state;
+   
+   if(above_any_tma && !inside_any_tma) {
+      current_price_state = STATE_ABOVE_TMA;
+   } else if(below_any_tma && !inside_any_tma) {
+      current_price_state = STATE_BELOW_TMA;
+   } else if(inside_any_tma) {
+      current_price_state = STATE_INSIDE_TMA;
+   } else {
+      current_price_state = STATE_UNKNOWN;
+   }
+}
+
+//+------------------------------------------------------------------+
+//| FIM DO CÓDIGO - TMA_Swing_Trading v1.07                         |
+//+------------------------------------------------------------------+
